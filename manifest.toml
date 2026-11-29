@@ -1,0 +1,23 @@
+id = "lock-screen"
+name = "Lock Screen"
+description = "Show a clock in the style and colour you choose, the date and the playing song while the Hold switch is on."
+version = "0.9.0"
+author = "Lock Screen contributors"
+license = "GPL-3.0-only"
+api = "1.78"
+stability = "alpha"
+category = "system"
+
+[[module]]
+name = "main"
+trigger = "always"
+
+[[module]]
+name = "editor"
+trigger = "screen"
+screens = ["custom"]
+
+[[asset]]
+name = "settings-lock-screen"
+file = "assets/settings-lock-screen.png"
+pane = "icon"
