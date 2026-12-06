@@ -123,54 +123,6 @@ static int setting(uint16_t key)
     return rv_setting_get_int(self, key);
 }
 
-/* ---- Lock Events ------------------------------------------------------ */
-
-/* The last LOG_SIZE lock-related events, written where they happen (no
- * polling, no redraws), shown in Lock Screen > Diagnostics > Lock Events, to
- * find why Now Playing sometimes shows after locking. */
-enum log_kind {
-    EV_HOLD,      /* a: locked */
-    EV_PUSH,      /* a: rv result */
-    EV_POP,       /* a: 1 late unlock */
-    EV_SKIP,      /* a: reason, see skip_names */
-    EV_OPENED,    /* a: opened by Hold */
-    EV_CLOSED,    /* a: closed by this extension */
-    EV_COVERED,
-    EV_UNCOVERED,
-    EV_SLEEP,     /* a: mode */
-    EV_WOKE,      /* a: wake flags */
-    EV_ART,       /* a: ms the cover attempt took, b: 1 loaded */
-    EV_LIGHT,     /* Light on Unlock posted the input event */
-    EV_STAY,      /* unlocked while playing: the lock screen stays */
-};
-enum skip_reason { SKIP_ASLEEP, SKIP_SLEPT, SKIP_NEAR_WAKE, SKIP_VIDEO, SKIP_SHOWN };
-static const char *const skip_names[] = {
-    "asleep", "iPod slept within 0.5 s", "just woke (1.5 s)", "video playing",
-    "already open",
-};
-enum { LOG_SIZE = 24 };
-static struct {
-    uint32_t ms;
-    uint8_t kind;
-    uint32_t a, b; /* b: the screen on top, for Hold and Covered */
-} events[LOG_SIZE];
-static uint32_t event_count;
-static uint32_t lock_screen_id; /* our controller's screen ID, once seen */
-
-static void log_event2(enum log_kind kind, uint32_t a, uint32_t b)
-{
-    unsigned i = event_count++ % LOG_SIZE;
-    events[i].ms = Clock_GetMicroseconds() / 1000u;
-    events[i].kind = (uint8_t)kind;
-    events[i].a = a;
-    events[i].b = b;
-}
-
-static void log_event(enum log_kind kind, uint32_t a)
-{
-    log_event2(kind, a, 0);
-}
-
 /* The screen on top of the iPod's Navigator (Navigator_Get, its method at
  * 0x14), and a controller's screen resource ID (method 0x68), read the way
  * the core's Up Next does. RepriseOS gives extension screens a private copy
@@ -261,14 +213,7 @@ static void update_art(void)
 {
     if (!setting(KEY_ARTWORK) || !setting(KEY_NOW_PLAYING) || !lock.title[0])
         return;
-    uint32_t start = Clock_GetMicroseconds();
-    const struct art_diag *d = art_diagnostics();
-    int before = d->attempts;
-    uint64_t id = d->id;
     art_update(lock.id);
-    /* Log real attempts only (art_update does nothing when not due). */
-    if (d->attempts != before || d->id != id)
-        log_event2(EV_ART, (Clock_GetMicroseconds() - start) / 1000u, art_bitmap() != NULL);
 }
 
 static int song_shown(void)
@@ -284,7 +229,7 @@ static int song_shown(void)
  * fades the light in left the light off, some of the time. */
 enum { HOLD_SETTLE_MS = 600, WAKE_QUIET_US = 1500000 };
 static int near_wake(void);
-static void unlock_screen(int late);
+static void unlock_screen(void);
 
 static void wake(void *arg);
 
@@ -361,7 +306,7 @@ static void wake(void *arg)
     if (lock.want && !HoldSwitch_GetLogicalState()) {
         lock.want = 0; /* a missed Hold change: unlock now */
         if (lock.shown && lock.locked_screen)
-            unlock_screen(1);
+            unlock_screen();
     }
     if (lock.shown)
         refresh();
@@ -378,7 +323,6 @@ static void wake(void *arg)
  * come back untouched, as the firmware notes ask. */
 static uint32_t on_sleep(uint32_t mode, const void *next)
 {
-    log_event(EV_SLEEP, mode);
     /* Nothing of Lock Screen stays armed into sleep: a native timer firing
      * would wake the iPod in the background, and it then skipped turning
      * the light on at unlock (hold Play to sleep, Hold on, Hold off). */
@@ -391,7 +335,6 @@ static uint32_t on_sleep(uint32_t mode, const void *next)
     lock.sleeps++;
     uint32_t flags = rv_hook_next(next, mode, 0, 0, 0, 0, 0);
     lock.asleep = 0;
-    log_event(EV_WOKE, flags);
     lock.woke_us = Clock_GetMicroseconds();
     if (!lock.woke_us)
         lock.woke_us = 1; /* 0 means never */
@@ -421,8 +364,6 @@ static int yield_if_covered(void)
     if (!top || top == lock.controller)
         return 0;
     uint32_t id = screen_id(top);
-    if (!lock.covered)
-        log_event2(EV_COVERED, 0, id);
     lock.covered = 1;
     rv_timer_cancel(self, &lock.wake);
     /* Locked from a menu, the iPod brings Now Playing forward after a while
@@ -438,9 +379,7 @@ static int yield_if_covered(void)
         HoldSwitch_GetLogicalState() && !video_playing()) {
         void *covered = lock.controller;
         lock.reopens++;
-        int result = rv_ui_push(self, "lock", (void *)1);
-        log_event(EV_PUSH, (uint32_t)result);
-        if (result == RV_OK)
+        if (rv_ui_push(self, "lock", (void *)1) == RV_OK)
             lock.stale = covered;
     }
     return 1;
@@ -488,9 +427,8 @@ static int near_wake(void)
  * the iPod's screen stack pointing at freed memory (0.4.6: a DATA ABORT in
  * the firmware when the iPod tore the stack down for disk mode). The stale
  * one closes itself once it is on top again (see draw). */
-static void close_all(int late)
+static void close_all(void)
 {
-    log_event(EV_POP, (uint32_t)late);
     lock.popping = 1;
     if (lock.shown)
         rv_ui_pop(self);
@@ -510,16 +448,14 @@ static int player_playing(void)
 
 /* Unlocking: while music plays and Stay While Playing is on, the lock screen
  * stays (lit by Light on Unlock) until the wheel turns; otherwise it closes. */
-static void unlock_screen(int late)
+static void unlock_screen(void)
 {
     if (setting(KEY_STAY) && player_playing() && lock.shown && lock.locked_screen &&
         navigator_top() == lock.controller) {
-        if (!lock.stay)
-            log_event(EV_STAY, 0);
         lock.stay = 1;
         return;
     }
-    close_all(late);
+    close_all();
 }
 
 /* ---- Drawing ---------------------------------------------------------- */
@@ -566,7 +502,7 @@ static void late_unlock(void *arg)
         return;
     }
     lock.want = 0;
-    unlock_screen(1);
+    unlock_screen();
 }
 
 static void draw(const struct rv_context *ctx, int width,
@@ -601,7 +537,6 @@ static void draw(const struct rv_context *ctx, int width,
         .brightness = setting(KEY_BRIGHTNESS),
     };
     if (lock.covered) {
-        log_event(EV_UNCOVERED, 0);
         lock.covered = 0; /* drawn again: back on top */
         rearm();
     }
@@ -627,7 +562,7 @@ static void leave(void *arg)
     (void)arg;
     lock.leave = NULL; /* a one-shot timer ends by itself */
     if (lock.stay && lock.shown && navigator_top() == lock.controller)
-        close_all(0);
+        close_all();
 }
 
 /* Keys go to the system: while locked it ignores them, in the preview Menu
@@ -648,11 +583,9 @@ static void opened(const struct rv_context *ctx)
 {
     lock.shown = 1;
     lock.locked_screen = ctx->arg != NULL;
-    log_event(EV_OPENED, lock.locked_screen);
     lock.controller = ctx->controller;
     lock.covered = 0;
     lock.np_seen = 0;
-    lock_screen_id = screen_id(ctx->controller);
     if (lock.locked_screen)
         start_watch();
     read_track(1);
@@ -667,11 +600,9 @@ static void opened(const struct rv_context *ctx)
 static void closed(const struct rv_context *ctx)
 {
     if (lock.stale && ctx->controller == lock.stale) {
-        log_event(EV_CLOSED, lock.popping);
         lock.stale = NULL; /* the one left under Now Playing */
         return;
     }
-    log_event(EV_CLOSED, lock.popping);
     rv_timer_cancel(self, &lock.watch);
     rv_timer_cancel(self, &lock.drop);
     lock.shown = 0;
@@ -699,23 +630,17 @@ static void apply(void *arg)
     (void)arg;
     lock.pending = NULL; /* a one-shot timer ends by itself */
     if (lock.asleep || lock.sleeps != lock.hold_sleeps || lock.hold_near_wake) {
-        log_event(EV_SKIP, lock.asleep                       ? SKIP_ASLEEP
-                           : lock.sleeps != lock.hold_sleeps ? SKIP_SLEPT
-                                                             : SKIP_NEAR_WAKE);
         return; /* around sleep: leave the screen to the iPod */
     }
     if (lock.want) {
         lock.reopens = 0;
         lock.stay = 0; /* locked again: it is the lock screen once more */
-        if (lock.shown)
-            log_event(EV_SKIP, SKIP_SHOWN);
-        else if (video_playing())
-            log_event(EV_SKIP, SKIP_VIDEO);
-        else
-            log_event(EV_PUSH, (uint32_t)rv_ui_push(self, "lock", (void *)1));
+        /* Not over a lock screen already open, nor over a video. */
+        if (!lock.shown && !video_playing())
+            rv_ui_push(self, "lock", (void *)1);
     } else {
         if ((lock.shown && lock.locked_screen) || lock.stale)
-            unlock_screen(0); /* closing stops the timer */
+            unlock_screen(); /* closing stops the timer */
     }
 }
 
@@ -739,7 +664,6 @@ static void light_on_unlock(void)
     if (!power || RV_FIELD(power, PowerController_claims_wheel_events, uint8_t))
         return;
     PowerController_PostEvent(power, POWER_EVENT_INPUT);
-    log_event(EV_LIGHT, 0);
 }
 
 static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
@@ -748,7 +672,6 @@ static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
     if (!locked)
         light_on_unlock();
     lock.want = locked != 0;
-    log_event2(EV_HOLD, lock.want, screen_id(navigator_top()));
     lock.hold_sleeps = lock.sleeps;
     lock.hold_near_wake = lock.asleep || near_wake();
     /* The latest change wins: restart the settle wait. */
@@ -758,7 +681,6 @@ static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
          * nothing, so it goes back to sleep and wakes exactly as stock. A
          * lock screen still open when Hold went off closes on its next draw
          * (late unlock). */
-        log_event(EV_SKIP, SKIP_NEAR_WAKE);
         return result;
     }
     lock.pending = rv_timer_start(self, HOLD_SETTLE_MS, 0, apply, NULL);
@@ -822,153 +744,6 @@ static void setting_changed(uint16_t key)
      * the panes, follow the change. */
     rv_ui_refresh(self, NULL);
 }
-
-/* ---- Artwork Details -------------------------------------------------- */
-
-/* Read-only: what the last cover ask recorded (art_diagnostics), so a
- * device shows where artwork stops. Nothing here calls the player. */
-enum { DETAIL_ROWS = 4, DETAIL_TEXT = 56 };
-static char detail_text[DETAIL_ROWS][DETAIL_TEXT];
-
-static uint32_t detail_count(const struct rv_context *ctx)
-{
-    (void)ctx;
-    return DETAIL_ROWS;
-}
-
-static const char *detail_row(const struct rv_context *ctx, uint32_t index,
-                              const char **detail)
-{
-    (void)ctx;
-    const struct art_diag *d = art_diagnostics();
-    char *t = detail_text[index < DETAIL_ROWS ? index : 0];
-    const uint32_t *w = d->words;
-    *detail = t;
-    t[0] = 0;
-    if (!d->attempted && index == 0) {
-        rv_copy_utf8(t, DETAIL_TEXT, setting(KEY_ARTWORK)
-                                         ? "Not tried: open the lock screen with a song"
-                                         : "Not tried: Artwork is off");
-        return "Result";
-    }
-    switch (index) {
-    case 0:
-        rv_format(t, DETAIL_TEXT, "%s (ask %d)", d->step ? d->step : "Stopped early",
-                  d->attempts);
-        return "Result";
-    case 1:
-        rv_format(t, DETAIL_TEXT, "%08lX%08lX", (unsigned long)(d->id >> 32),
-                  (unsigned long)d->id);
-        return "Song ID";
-    case 2:
-        if (!d->available)
-            rv_copy_utf8(t, DETAIL_TEXT, "none");
-        else
-            rv_format(t, DETAIL_TEXT, "%lux%lu, row %lu, format %lX", (unsigned long)w[2],
-                      (unsigned long)w[3], (unsigned long)w[4],
-                      (unsigned long)(w[9] & 0xffff));
-        return "Player cover";
-    default:
-        rv_format(t, DETAIL_TEXT, "%08lX %08lX %08lX %08lX", (unsigned long)w[0],
-                  (unsigned long)w[1], (unsigned long)w[5], (unsigned long)w[8]);
-        return "Player words 0, 1, 5, 8";
-    }
-}
-
-/* ---- Lock Events page ------------------------------------------------- */
-
-static char event_label[LOG_SIZE][40], event_when[LOG_SIZE][24];
-
-static uint32_t event_rows(const struct rv_context *ctx)
-{
-    (void)ctx;
-    return event_count < LOG_SIZE ? event_count : LOG_SIZE;
-}
-
-/* Known screens by name, others as their resource ID. */
-static const char *screen_name(uint32_t id, char out[16])
-{
-    if (id == 0x0dad096c)
-        return "Now Playing";
-    if (id == 0x0dad07e9)
-        return "Songs";
-    if (id == lock_screen_id && id)
-        return "Lock Screen";
-    rv_format(out, 16, "%08lX", (unsigned long)id);
-    return out;
-}
-
-/* Row 0 is the newest event. */
-static const char *event_row(const struct rv_context *ctx, uint32_t index,
-                             const char **detail)
-{
-    (void)ctx;
-    if (index >= LOG_SIZE || index >= event_count) {
-        *detail = NULL;
-        return "";
-    }
-    unsigned i = (event_count - 1 - index) % LOG_SIZE;
-    char *t = event_label[index], *w = event_when[index];
-    char name[16];
-    uint32_t a = events[i].a;
-    switch (events[i].kind) {
-    case EV_HOLD:
-        rv_format(t, sizeof event_label[0], "%s (on %s)", a ? "Hold on" : "Hold off",
-                  screen_name(events[i].b, name));
-        break;
-    case EV_PUSH:
-        if (a == RV_OK)
-            rv_copy_utf8(t, sizeof event_label[0], "Opening lock screen");
-        else
-            rv_format(t, sizeof event_label[0], "Open failed (%lu)", (unsigned long)a);
-        break;
-    case EV_POP:
-        rv_copy_utf8(t, sizeof event_label[0], a ? "Late unlock" : "Unlocking");
-        break;
-    case EV_SKIP:
-        rv_format(t, sizeof event_label[0], "Skipped: %s",
-                  a < sizeof skip_names / sizeof skip_names[0] ? skip_names[a] : "?");
-        break;
-    case EV_OPENED:
-        rv_copy_utf8(t, sizeof event_label[0], a ? "Opened (Hold)" : "Opened (Preview)");
-        break;
-    case EV_CLOSED:
-        rv_copy_utf8(t, sizeof event_label[0],
-                     a ? "Closed by Lock Screen" : "Closed by the iPod");
-        break;
-    case EV_COVERED:
-        rv_format(t, sizeof event_label[0], "Covered by %s",
-                  screen_name(events[i].b, name));
-        break;
-    case EV_UNCOVERED:
-        rv_copy_utf8(t, sizeof event_label[0], "Back on top");
-        break;
-    case EV_SLEEP:
-        rv_copy_utf8(t, sizeof event_label[0],
-                     a ? "iPod sleeping (requested)" : "iPod sleeping (idle)");
-        break;
-    case EV_STAY:
-        rv_copy_utf8(t, sizeof event_label[0], "Staying until the wheel turns");
-        break;
-    case EV_LIGHT:
-        rv_copy_utf8(t, sizeof event_label[0], "Light on Unlock");
-        break;
-    case EV_ART:
-        rv_format(t, sizeof event_label[0], "Cover %s in %lu ms",
-                  events[i].b ? "loaded" : "not found", (unsigned long)a);
-        break;
-    default:
-        rv_format(t, sizeof event_label[0], "iPod woke (%08lX)", (unsigned long)a);
-        break;
-    }
-    uint32_t ago = Clock_GetMicroseconds() / 1000u - events[i].ms;
-    rv_format(w, sizeof event_when[0], "%lu.%lu s ago", (unsigned long)(ago / 1000),
-              (unsigned long)(ago % 1000 / 100));
-    *detail = w;
-    return t;
-}
-
-/* ---- Declarations ----------------------------------------------------- */
 
 /* Clock Color's Match Theme: what the last lock screen drawn saw of the
  * theme (the colour roles can only be read while drawing). Other colours show
@@ -1036,7 +811,7 @@ static const char *unlock_summary(const struct rv_context *ctx)
 #define ICON RV_BITMAP("settings-lock-screen")
 
 /* The switch and a preview, then one short page per part of the screen,
- * then what happens on unlock, and the diagnostics last. */
+ * then what happens on unlock. */
 static const struct rv_row rows[] = {
     RV_ROW_SETTING("Lock Screen", KEY_ENABLED),
     RV_ROW_PUSH("Preview", "lock"),
@@ -1044,7 +819,6 @@ static const struct rv_row rows[] = {
     RV_ROW_PUSH("Colors", "colors"),
     RV_ROW_PUSH("Now Playing", "song"),
     RV_ROW_PUSH("Unlocking", "unlocking"),
-    RV_ROW_PUSH("Diagnostics", "diagnostics"),
 };
 static const struct rv_pane panes[] = {
     {.caption_setting = KEY_ENABLED, .bitmap = ICON},
@@ -1053,7 +827,6 @@ static const struct rv_pane panes[] = {
     {.caption_text = colors_summary, .bitmap = ICON},
     {.caption_text = song_summary, .bitmap = ICON},
     {.caption_text = unlock_summary, .bitmap = ICON},
-    {.caption = "Artwork and Lock Events", .bitmap = ICON},
 };
 
 static const struct rv_row clock_rows[] = {
@@ -1116,15 +889,6 @@ static const struct rv_pane unlocking_panes[] = {
     {.caption = "Until the Wheel Turns", .bitmap = ICON},
 };
 
-static const struct rv_row diagnostics_rows[] = {
-    RV_ROW_PUSH("Artwork Details", "art-details"),
-    RV_ROW_PUSH("Lock Events", "lock-events"),
-};
-static const struct rv_pane diagnostics_panes[] = {
-    {.caption = "What the Player Returned", .bitmap = ICON},
-    {.caption = "Hold, Sleep and Covering", .bitmap = ICON},
-};
-
 static const struct rv_screen screens[] = {
     RV_SCREEN_LIST_PANES("settings", "Lock Screen", rows, panes),
     RV_SCREEN_LIST_PANES("clock", "Clock", clock_rows, clock_panes),
@@ -1133,14 +897,8 @@ static const struct rv_screen screens[] = {
     RV_SCREEN_LIST_PANES("song", "Now Playing", song_rows, song_panes,
                          .list.available = song_row_shown),
     RV_SCREEN_LIST_PANES("unlocking", "Unlocking", unlocking_rows, unlocking_panes),
-    RV_SCREEN_LIST_PANES("diagnostics", "Diagnostics", diagnostics_rows, diagnostics_panes),
     RV_SCREEN_CANVAS("lock", "Locked", draw, input, .opened = opened,
                      .closed = closed),
-    RV_SCREEN_DYNAMIC_LIST("art-details", "Artwork Details", detail_count, detail_row,
-                           .layout = RV_LAYOUT_FULL, .dynamic.detail = RV_DETAIL_BELOW),
-    RV_SCREEN_DYNAMIC_LIST("lock-events", "Lock Events", event_rows, event_row,
-                           .layout = RV_LAYOUT_FULL, .dynamic.detail = RV_DETAIL_BELOW,
-                           .dynamic.empty = "Nothing yet: lock and unlock first"),
 };
 
 /* Settings > Appearance > Lock Screen, after Appearance's own rows. Without

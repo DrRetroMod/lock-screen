@@ -45,7 +45,6 @@ static uint64_t current;
 static int tried, have, attempts;
 static uint32_t next_us;
 static uint32_t block[RV_CANVAS_BMAP_BYTES(THUMB_SIZE, THUMB_SIZE) / 4];
-static struct art_diag diag;
 
 /* rv_canvas_bmap's header, written in place: RGB565, rows padded to a word,
  * bounds top, left, bottom, right. Returns the first pixel. */
@@ -70,40 +69,30 @@ static uint16_t *bmap_header(void *b_, int width, int height)
 /* One ask; 1 when the square now holds the song's cover. */
 static int ask(void)
 {
-    memset(&diag, 0, sizeof diag);
-    diag.attempted = 1;
-    diag.id = current;
     void *player = MediaPlayer_GetInstance();
     if (!player) {
-        diag.step = "No player";
         return 0;
     }
     void **vtable = *(void ***)player;
     /* Only the method this was worked out from. */
     if ((uint32_t)vtable[PLAYER_GET_ART_SLOT] != PLAYER_GET_ART) {
-        diag.step = "Player artwork call not found";
         return 0;
     }
     uint32_t d[PC_WORDS];
     uint8_t available = 0;
     memset(d, 0, sizeof d);
     ((player_get_art_fn)vtable[PLAYER_GET_ART_SLOT])(player, d, &available, PLAYER_FORMAT);
-    diag.available = available;
-    memcpy(diag.words, d, sizeof d);
     if (!available) {
-        diag.step = "Player has no cover";
         return 0;
     }
     int w = (int)d[PC_WIDTH], h = (int)d[PC_HEIGHT], row = (int)d[PC_ROW];
     if (!d[PC_PIXELS] || (d[PC_FORMAT] & 0xdfff) != BMapFormat_RGB565 || w < 1 ||
         h < 1 || w > 1024 || h > 1024 || row < 2 * w || row > 4096) {
-        diag.step = "Player cover format unusable";
         return 0;
     }
     uint16_t *out = bmap_header(block, THUMB_SIZE, THUMB_SIZE);
     thumb_scale((const uint8_t *)d[PC_PIXELS], w, h, row, out, THUMB_SIZE,
                 RV_CANVAS_BMAP_PITCH(THUMB_SIZE));
-    diag.step = "Cover from player";
     return 1;
 }
 
@@ -125,7 +114,6 @@ void art_update(uint64_t id)
     }
     have = ask();
     attempts++;
-    diag.attempts = attempts;
     if (!have)
         next_us = Clock_GetMicroseconds() + retry_ms() * 1000u;
 }
@@ -141,11 +129,6 @@ uint32_t art_retry_ms(void)
 const void *art_bitmap(void)
 {
     return have ? block : NULL;
-}
-
-const struct art_diag *art_diagnostics(void)
-{
-    return &diag;
 }
 
 void art_stop(void)
