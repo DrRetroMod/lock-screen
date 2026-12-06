@@ -1,5 +1,8 @@
 # Lock Screen
 
+> **This is the `diagnostics` branch:** the same Lock Screen as `main` plus a Diagnostics page
+> (Artwork Details and Lock Events) for chasing problems on a device. Use `main` otherwise.
+
 A RepriseOS extension that shows a lock screen while the Hold switch is on: a clock in the
 style and colour you choose, the date, and the song that plays with its progress. Switch
 Hold off and you are back where you were.
