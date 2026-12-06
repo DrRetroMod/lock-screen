@@ -16,6 +16,12 @@ stand-in pixel font in place of the iPod's own fonts, so check type on the devic
 Lock Screen sits in the Appearance menu, after Appearance's own rows. Without the
 Appearance extension it falls back to Settings, after Date & Time.
 
+Every row has a pane beside it, like Apple's Settings: the main page's rows sum up their page
+("Segment, 12-Hour", "Match Theme, Plain", "Song, Cover, Bar"), and each choice says what it
+does. Style, Time Format, Clock Color and Background open a choice screen. Rows that only matter
+with another setting hide until they do: Mix Custom Color while Clock Color is Custom, Artwork and
+Progress Bar while Show Song is on.
+
 | Row | Choices |
 |---|---|
 | **Lock Screen** | On (default) or Off. Off takes effect at once, no restart: Lock Screen unbinds its Hold and sleep hooks and stops its timers, so the iPod behaves as if it weren't installed. Only its code in memory and this page remain, to turn it back on. |
@@ -39,9 +45,8 @@ Appearance extension it falls back to Settings, after Date & Time.
 
 | Row | Choices |
 |---|---|
-| **Theme** | a status line: **Following your theme** when Appearance (a theme or an Accent) or another extension recolours the iPod and Clock Color is Match Theme; **Theme found, not followed** when you chose another colour; **No theme** when the iPod has its stock colours. The colours can only be read while the lock screen draws, so until it has been shown once (lock, or **Preview**) it says to open Preview |
-| **Clock Color** | **Match Theme** (the default: your theme's accent; with no theme, the same as Neutral), **Neutral** (the theme's text colour: black on the light theme, light grey in Dark Mode), Blue, Red, Orange, Yellow, Green, Teal, Indigo, Purple, Pink, or **Custom**. It colours the clock, and the background with Tint or Gradient |
-| **Mix Custom Color** | mix any colour: Hue, Saturation and Brightness, with a live preview of your clock style. Turn the wheel to pick a field, Select to edit, Select or Menu to step back, hold Select to reset. The first change switches Clock Color to Custom |
+| **Clock Color** | **Match Theme** (the default: your theme's accent; with no theme, the same as Neutral; its pane says **Following Your Theme** when Appearance (a theme or an Accent) or another extension recolours the iPod, **No Theme: Like Neutral** with the stock colours, or **Open Preview to Check** until the lock screen has been shown once, since the colours can only be read while it draws), **Neutral** (the theme's text colour: black on the light theme, light grey in Dark Mode), Blue, Red, Orange, Yellow, Green, Teal, Indigo, Purple, Pink, or **Custom**. It colours the clock, and the background with Tint or Gradient |
+| **Mix Custom Color** | mix any colour: Hue, Saturation and Brightness, with a live preview of your clock style. Turn the wheel to pick a field, Select to edit, Select or Menu to step back, hold Select to reset. Shows while Clock Color is Custom |
 | **Background** | **Plain** (the theme's), **Tint** (washed with the colour), **Gradient** (the colour fading down), **Black** |
 
 **Now Playing**
@@ -49,8 +54,8 @@ Appearance extension it falls back to Settings, after Date & Time.
 | Row | Choices |
 |---|---|
 | **Show Song** | the song's title and artist |
-| **Artwork** | off by default: a small cover square left of the title, or a music note when the song has no cover (see below) |
-| **Progress Bar** | the bar under the song showing how far it has played, with elapsed and remaining time |
+| **Artwork** | shows while Show Song is on; off by default: a small cover square left of the title, or a music note when the song has no cover (see below) |
+| **Progress Bar** | shows while Show Song is on: the bar under the song showing how far it has played, with elapsed and remaining time |
 
 **Unlocking**
 

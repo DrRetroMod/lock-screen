@@ -46,16 +46,28 @@ enum { VIDEO_KINDS = 0x02 | 0x20 | 0x40 };
 
 static const char *const clock_labels[] = {"12-Hour", "24-Hour"};
 
+/* One line per value, shown in the pane beside the row and on its choice
+ * screen. Clock Color's Match Theme says what the theme check found. */
+static const char *const clock_captions[] = {"9:41 PM", "21:41"};
+static const char *const style_captions[] = {"Bold Digits", "Light Digits", "Dot Matrix",
+                                             "Hands and Ticks"};
+static const char *const background_captions[] = {"Your Theme's Background",
+                                                  "Washed With the Clock Color",
+                                                  "Clock Color Fading Down", "Always Black"};
+static const char *ink_caption(const struct rv_context *ctx, uint32_t value);
+
 static const struct rv_setting settings[] = {
-    RV_SETTING_LABELLED(KEY_CLOCK, "Time Format", 0, clock_labels),
+    RV_SETTING_CHOICE(KEY_CLOCK, "Time Format", 0, clock_labels, .captions = clock_captions),
     RV_SETTING_BOOL(KEY_NOW_PLAYING, "Show Song", 1),
-    RV_SETTING_CHOICE(KEY_STYLE, "Style", STYLE_SEGMENT, style_labels),
+    RV_SETTING_CHOICE(KEY_STYLE, "Style", STYLE_SEGMENT, style_labels, .captions = style_captions),
     RV_SETTING_INT(KEY_COLOR, "Old Color", 0, 0, COLOR_COUNT - 2), /* moved to KEY_INK */
-    RV_SETTING_CHOICE(KEY_INK, "Clock Color", COLOR_THEME, color_labels),
+    RV_SETTING_CHOICE(KEY_INK, "Clock Color", COLOR_THEME, color_labels,
+                      .caption_text = ink_caption),
     RV_SETTING_INT(KEY_HUE, "Hue", DEFAULT_HUE, 0, 359),
     RV_SETTING_INT(KEY_SATURATION, "Saturation", DEFAULT_SATURATION, 0, 100),
     RV_SETTING_INT(KEY_BRIGHTNESS, "Brightness", DEFAULT_BRIGHTNESS, 0, 100),
-    RV_SETTING_CHOICE(KEY_BACKGROUND, "Background", BACKGROUND_PLAIN, background_labels),
+    RV_SETTING_CHOICE(KEY_BACKGROUND, "Background", BACKGROUND_PLAIN, background_labels,
+                      .captions = background_captions),
     RV_SETTING_BOOL(KEY_DATE, "Date", 1),
     RV_SETTING_BOOL(KEY_SECONDS, "Seconds", 0),
     RV_SETTING_BOOL(KEY_PROGRESS, "Progress Bar", 1),
@@ -806,6 +818,9 @@ static void setting_changed(uint16_t key)
         rv_setting_set_int(self, KEY_COLOR, 0);
         rv_setting_set_int(self, KEY_INK, old + 1);
     }
+    /* Rows that only matter with another setting on, and the summaries in
+     * the panes, follow the change. */
+    rv_ui_refresh(self, NULL);
 }
 
 /* ---- Artwork Details -------------------------------------------------- */
@@ -955,24 +970,73 @@ static const char *event_row(const struct rv_context *ctx, uint32_t index,
 
 /* ---- Declarations ----------------------------------------------------- */
 
-/* What the last lock screen drawn saw of the theme: the colour roles can only
- * be read while drawing. */
-static const char *theme_status(const struct rv_context *ctx)
+/* Clock Color's Match Theme: what the last lock screen drawn saw of the
+ * theme (the colour roles can only be read while drawing). Other colours show
+ * their name. */
+static const char *ink_caption(const struct rv_context *ctx, uint32_t value)
 {
     (void)ctx;
-    int follow = setting(KEY_INK) == COLOR_THEME;
+    if (value == COLOR_CUSTOM)
+        return "Mixed by You";
+    if (value != COLOR_THEME)
+        return NULL;
     switch (lock.theme_seen) {
     case 2:
-        return follow ? "Following your theme" : "Theme found, not followed";
+        return "Following Your Theme";
     case 1:
-        return follow ? "No theme: same as Neutral" : "No theme active";
+        return "No Theme: Like Neutral";
     default:
-        return "Theme: open Preview to check";
+        return "Open Preview to Check";
     }
 }
 
-/* Lock Screen's page: the switch and a preview, then one short page per
- * part of the screen, then what happens on unlock, and the diagnostics last. */
+/* ---- Settings > Appearance > Lock Screen ---------------------------------- */
+
+/* Summaries for the main page's panes. UI task only. */
+static char summary[48];
+
+static const char *clock_summary(const struct rv_context *ctx)
+{
+    (void)ctx;
+    int style = rv_clamp(setting(KEY_STYLE), 0, STYLE_COUNT - 1);
+    rv_format(summary, sizeof summary, "%s, %s", style_labels[style],
+              clock_labels[setting(KEY_CLOCK) == 1]);
+    return summary;
+}
+
+static const char *colors_summary(const struct rv_context *ctx)
+{
+    (void)ctx;
+    int ink = rv_clamp(setting(KEY_INK), 0, COLOR_COUNT - 1);
+    int back = rv_clamp(setting(KEY_BACKGROUND), 0, BACKGROUND_COUNT - 1);
+    rv_format(summary, sizeof summary, "%s, %s", color_labels[ink], background_labels[back]);
+    return summary;
+}
+
+static const char *song_summary(const struct rv_context *ctx)
+{
+    (void)ctx;
+    if (!setting(KEY_NOW_PLAYING))
+        return "Song Hidden";
+    rv_format(summary, sizeof summary, "Song%s%s", setting(KEY_ARTWORK) ? ", Cover" : "",
+              setting(KEY_PROGRESS) ? ", Bar" : "");
+    return summary;
+}
+
+static const char *unlock_summary(const struct rv_context *ctx)
+{
+    (void)ctx;
+    int light = setting(KEY_UNLOCK_LIGHT), stay = setting(KEY_STAY);
+    return light && stay ? "Lights Up and Stays"
+           : light       ? "Lights Up"
+           : stay        ? "Stays While Playing"
+                         : "Closes at Once";
+}
+
+#define ICON RV_BITMAP("settings-lock-screen")
+
+/* The switch and a preview, then one short page per part of the screen,
+ * then what happens on unlock, and the diagnostics last. */
 static const struct rv_row rows[] = {
     RV_ROW_SETTING("Lock Screen", KEY_ENABLED),
     RV_ROW_PUSH("Preview", "lock"),
@@ -982,6 +1046,15 @@ static const struct rv_row rows[] = {
     RV_ROW_PUSH("Unlocking", "unlocking"),
     RV_ROW_PUSH("Diagnostics", "diagnostics"),
 };
+static const struct rv_pane panes[] = {
+    {.caption_setting = KEY_ENABLED, .bitmap = ICON},
+    {.caption = "See It Without Locking", .bitmap = ICON},
+    {.caption_text = clock_summary, .bitmap = ICON},
+    {.caption_text = colors_summary, .bitmap = ICON},
+    {.caption_text = song_summary, .bitmap = ICON},
+    {.caption_text = unlock_summary, .bitmap = ICON},
+    {.caption = "Artwork and Lock Events", .bitmap = ICON},
+};
 
 static const struct rv_row clock_rows[] = {
     RV_ROW_SETTING("Style", KEY_STYLE),
@@ -989,38 +1062,78 @@ static const struct rv_row clock_rows[] = {
     RV_ROW_SETTING("Seconds", KEY_SECONDS),
     RV_ROW_SETTING("Date", KEY_DATE),
 };
+static const struct rv_pane clock_panes[] = {
+    {.caption_setting = KEY_STYLE, .bitmap = ICON},
+    {.caption_setting = KEY_CLOCK, .bitmap = ICON},
+    {.caption = "Small Seconds or a Hand", .bitmap = ICON},
+    {.caption = "Weekday, Day and Month", .bitmap = ICON},
+};
 
+enum { COLOR_ROW_INK, COLOR_ROW_MIX, COLOR_ROW_BACKGROUND };
 static const struct rv_row color_rows[] = {
-    RV_ROW_INFO("Theme", theme_status),
-    RV_ROW_SETTING("Clock Color", KEY_INK),
-    RV_ROW_PUSH("Mix Custom Color", "custom"),
-    RV_ROW_SETTING("Background", KEY_BACKGROUND),
+    [COLOR_ROW_INK] = RV_ROW_SETTING("Clock Color", KEY_INK),
+    [COLOR_ROW_MIX] = RV_ROW_PUSH("Mix Custom Color", "custom"),
+    [COLOR_ROW_BACKGROUND] = RV_ROW_SETTING("Background", KEY_BACKGROUND),
+};
+static const struct rv_pane color_panes[] = {
+    [COLOR_ROW_INK] = {.caption_setting = KEY_INK, .bitmap = ICON},
+    [COLOR_ROW_MIX] = {.caption = "Hue, Saturation, Brightness", .bitmap = ICON},
+    [COLOR_ROW_BACKGROUND] = {.caption_setting = KEY_BACKGROUND, .bitmap = ICON},
 };
 
+/* Mix Custom Color shows while Clock Color is Custom. */
+static int color_row_shown(const struct rv_context *ctx, uint32_t row)
+{
+    (void)ctx;
+    return row != COLOR_ROW_MIX || setting(KEY_INK) == COLOR_CUSTOM;
+}
+
+enum { SONG_ROW_SHOW, SONG_ROW_ARTWORK, SONG_ROW_PROGRESS };
 static const struct rv_row song_rows[] = {
-    RV_ROW_SETTING("Show Song", KEY_NOW_PLAYING),
-    RV_ROW_SETTING("Artwork", KEY_ARTWORK),
-    RV_ROW_SETTING("Progress Bar", KEY_PROGRESS),
+    [SONG_ROW_SHOW] = RV_ROW_SETTING("Show Song", KEY_NOW_PLAYING),
+    [SONG_ROW_ARTWORK] = RV_ROW_SETTING("Artwork", KEY_ARTWORK),
+    [SONG_ROW_PROGRESS] = RV_ROW_SETTING("Progress Bar", KEY_PROGRESS),
 };
+static const struct rv_pane song_panes[] = {
+    [SONG_ROW_SHOW] = {.caption = "Title and Artist", .bitmap = ICON},
+    [SONG_ROW_ARTWORK] = {.caption = "The Album Cover", .bitmap = ICON},
+    [SONG_ROW_PROGRESS] = {.caption = "Time Played and Left", .bitmap = ICON},
+};
+
+/* Artwork and Progress Bar show while Show Song is on. */
+static int song_row_shown(const struct rv_context *ctx, uint32_t row)
+{
+    (void)ctx;
+    return row == SONG_ROW_SHOW || setting(KEY_NOW_PLAYING);
+}
 
 static const struct rv_row unlocking_rows[] = {
     RV_ROW_SETTING("Light on Unlock", KEY_UNLOCK_LIGHT),
     RV_ROW_SETTING("Stay While Playing", KEY_STAY),
+};
+static const struct rv_pane unlocking_panes[] = {
+    {.caption = "Turns the Screen Light On", .bitmap = ICON},
+    {.caption = "Until the Wheel Turns", .bitmap = ICON},
 };
 
 static const struct rv_row diagnostics_rows[] = {
     RV_ROW_PUSH("Artwork Details", "art-details"),
     RV_ROW_PUSH("Lock Events", "lock-events"),
 };
+static const struct rv_pane diagnostics_panes[] = {
+    {.caption = "What the Player Returned", .bitmap = ICON},
+    {.caption = "Hold, Sleep and Covering", .bitmap = ICON},
+};
 
 static const struct rv_screen screens[] = {
-    RV_SCREEN_LIST("settings", "Lock Screen", rows,
-                   .bitmap = RV_BITMAP("settings-lock-screen")),
-    RV_SCREEN_LIST("clock", "Clock", clock_rows),
-    RV_SCREEN_LIST("colors", "Colors", color_rows),
-    RV_SCREEN_LIST("song", "Now Playing", song_rows),
-    RV_SCREEN_LIST("unlocking", "Unlocking", unlocking_rows),
-    RV_SCREEN_LIST("diagnostics", "Diagnostics", diagnostics_rows),
+    RV_SCREEN_LIST_PANES("settings", "Lock Screen", rows, panes),
+    RV_SCREEN_LIST_PANES("clock", "Clock", clock_rows, clock_panes),
+    RV_SCREEN_LIST_PANES("colors", "Colors", color_rows, color_panes,
+                         .list.available = color_row_shown),
+    RV_SCREEN_LIST_PANES("song", "Now Playing", song_rows, song_panes,
+                         .list.available = song_row_shown),
+    RV_SCREEN_LIST_PANES("unlocking", "Unlocking", unlocking_rows, unlocking_panes),
+    RV_SCREEN_LIST_PANES("diagnostics", "Diagnostics", diagnostics_rows, diagnostics_panes),
     RV_SCREEN_CANVAS("lock", "Locked", draw, input, .opened = opened,
                      .closed = closed),
     RV_SCREEN_DYNAMIC_LIST("art-details", "Artwork Details", detail_count, detail_row,
@@ -1036,8 +1149,7 @@ static const struct rv_screen screens[] = {
 static const struct rv_menu_entry entries[] = {
     RV_MENU_ENTRY(RV_MENU_SETTINGS, RV_SETTINGS_DATE_TIME,
                   RV_ROW_PUSH("Lock Screen", "settings"),
-                  .pane = RV_PANE(.bitmap = RV_BITMAP("settings-lock-screen"),
-                                  .caption_setting = KEY_ENABLED),
+                  .pane = RV_PANE(.bitmap = ICON, .caption_setting = KEY_ENABLED),
                   .host = "appearance", .host_screen = "appearance"),
 };
 
