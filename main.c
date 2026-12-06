@@ -2,7 +2,7 @@
 
 /* Lock Screen: switching Hold on opens a full-screen canvas with a large
  * clock, the date and the song that plays; switching it off closes it.
- * Settings > Lock Screen chooses the clock style, its colour (Neutral follows
+ * Settings > Appearance > Lock Screen chooses the clock style, its colour (Neutral follows
  * the theme, or a preset, or a Custom colour mixed in the editor module), the
  * background and what else shows, and opens a preview.
  *
@@ -36,7 +36,6 @@
 #include "rv_ui.h"
 #include "shared.h"
 
-static const struct rv_api *api;
 static rv_extension_handle self;
 
 /* Song record field: iTunes persistent ID (64-bit), from Playback Log. */
@@ -109,13 +108,13 @@ static struct {
 
 static int setting(uint16_t key)
 {
-    return api->setting_get_int(self, key);
+    return rv_setting_get_int(self, key);
 }
 
 /* ---- Lock Events ------------------------------------------------------ */
 
 /* The last LOG_SIZE lock-related events, written where they happen (no
- * polling, no redraws), shown in Settings > Lock Screen > Lock Events, to
+ * polling, no redraws), shown in Lock Screen > Diagnostics > Lock Events, to
  * find why Now Playing sometimes shows after locking. */
 enum log_kind {
     EV_HOLD,      /* a: locked */
@@ -279,8 +278,8 @@ static void wake(void *arg);
 
 static void arm(uint32_t ms)
 {
-    rv_timer_cancel(api, self, &lock.wake);
-    lock.wake = api->timer_start(self, ms, 0, wake, NULL);
+    rv_timer_cancel(self, &lock.wake);
+    lock.wake = rv_timer_start(self, ms, 0, wake, NULL);
 }
 
 /* After every wake, and when the screen opens: how long to sleep. Nothing
@@ -288,7 +287,7 @@ static void arm(uint32_t ms)
 static void rearm(void)
 {
     if (!lock.shown || lock.asleep || lock.covered) {
-        rv_timer_cancel(api, self, &lock.wake);
+        rv_timer_cancel(self, &lock.wake);
         return;
     }
     struct clock_time now;
@@ -340,7 +339,7 @@ static void refresh(void)
     if (setting(KEY_PROGRESS) && song_shown() && (int)(lock.position / 1000) != lock.elapsed)
         changed = 1;
     if (changed)
-        api->ui_invalidate(self);
+        rv_ui_invalidate(self, NULL);
 }
 
 static void wake(void *arg)
@@ -371,14 +370,14 @@ static uint32_t on_sleep(uint32_t mode, const void *next)
     /* Nothing of Lock Screen stays armed into sleep: a native timer firing
      * would wake the iPod in the background, and it then skipped turning
      * the light on at unlock (hold Play to sleep, Hold on, Hold off). */
-    rv_timer_cancel(api, self, &lock.watch);
-    rv_timer_cancel(api, self, &lock.pending);
-    rv_timer_cancel(api, self, &lock.unlock);
-    rv_timer_cancel(api, self, &lock.drop);
-    rv_timer_cancel(api, self, &lock.wake);
+    rv_timer_cancel(self, &lock.watch);
+    rv_timer_cancel(self, &lock.pending);
+    rv_timer_cancel(self, &lock.unlock);
+    rv_timer_cancel(self, &lock.drop);
+    rv_timer_cancel(self, &lock.wake);
     lock.asleep = 1;
     lock.sleeps++;
-    uint32_t flags = api->hook_next(next, mode, 0, 0, 0, 0, 0);
+    uint32_t flags = rv_hook_next(next, mode, 0, 0, 0, 0, 0);
     lock.asleep = 0;
     log_event(EV_WOKE, flags);
     lock.woke_us = Clock_GetMicroseconds();
@@ -413,7 +412,7 @@ static int yield_if_covered(void)
     if (!lock.covered)
         log_event2(EV_COVERED, 0, id);
     lock.covered = 1;
-    rv_timer_cancel(api, self, &lock.wake);
+    rv_timer_cancel(self, &lock.wake);
     /* Locked from a menu, the iPod brings Now Playing forward after a while
      * (stock). While Hold stays on, the lock screen comes back on top of it:
      * once per jump, at most MAX_REOPENS per lock, never near sleep or over a
@@ -427,7 +426,7 @@ static int yield_if_covered(void)
         HoldSwitch_GetLogicalState() && !video_playing()) {
         void *covered = lock.controller;
         lock.reopens++;
-        int result = api->ui_push(self, "lock", (void *)1);
+        int result = rv_ui_push(self, "lock", (void *)1);
         log_event(EV_PUSH, (uint32_t)result);
         if (result == RV_OK)
             lock.stale = covered;
@@ -454,14 +453,14 @@ static void watch(void *arg)
     if (yield_if_covered() && !(lock.shown && lock.covered && !lock.stale))
         return;
     if (--lock.watch_left > 0)
-        lock.watch = api->timer_start(self, WATCH_MS, 0, watch, NULL);
+        lock.watch = rv_timer_start(self, WATCH_MS, 0, watch, NULL);
 }
 
 static void start_watch(void)
 {
-    rv_timer_cancel(api, self, &lock.watch);
+    rv_timer_cancel(self, &lock.watch);
     lock.watch_left = WATCH_CHECKS;
-    lock.watch = api->timer_start(self, WATCH_MS, 0, watch, NULL);
+    lock.watch = rv_timer_start(self, WATCH_MS, 0, watch, NULL);
 }
 
 /* A sleep call returned within WAKE_QUIET_US. */
@@ -482,7 +481,7 @@ static void close_all(int late)
     log_event(EV_POP, (uint32_t)late);
     lock.popping = 1;
     if (lock.shown)
-        api->ui_pop(self);
+        rv_ui_pop(self);
     lock.popping = 0;
     lock.stay = 0;
 }
@@ -530,12 +529,12 @@ static void drop_stale(void *arg)
         lock.locked_screen = 1;
         lock.covered = 0;
         lock.want = 1;
-        api->ui_invalidate(self);
+        rv_ui_invalidate(self, NULL);
         rearm();
         return;
     }
     lock.popping = 1;
-    api->ui_pop(self); /* the top extension screen: the stale one */
+    rv_ui_pop(self); /* the top extension screen: the stale one */
     lock.popping = 0;
 }
 
@@ -551,22 +550,22 @@ static void late_unlock(void *arg)
         /* Just back from a sleep call: try again once that moment is over. */
         uint32_t since = Clock_GetMicroseconds() - lock.woke_us;
         uint32_t left = since < WAKE_QUIET_US ? (WAKE_QUIET_US - since) / 1000 : 0;
-        lock.unlock = api->timer_start(self, left + 50, 0, late_unlock, NULL);
+        lock.unlock = rv_timer_start(self, left + 50, 0, late_unlock, NULL);
         return;
     }
     lock.want = 0;
     unlock_screen(1);
 }
 
-static void draw(const struct rv_context *ctx, const struct rv_gfx *g, int width,
+static void draw(const struct rv_context *ctx, int width,
                  int height)
 {
     if (lock.stale && ctx->controller == lock.stale) {
         /* Back on top: show nothing of the old lock screen, then close it. */
         struct rv_rect all = {0, 0, (int16_t)width, (int16_t)height};
-        g->fill(&all, g->color(RV_COLOR_BACKGROUND));
+        rv_gfx_fill(&all, rv_gfx_color(RV_COLOR_BACKGROUND));
         if (!lock.drop)
-            lock.drop = api->timer_start(self, 1, 0, drop_stale, NULL);
+            lock.drop = rv_timer_start(self, 1, 0, drop_stale, NULL);
         return;
     }
     struct lock_view v = {
@@ -595,12 +594,12 @@ static void draw(const struct rv_context *ctx, const struct rv_gfx *g, int width
         rearm();
     }
     if (lock.locked_screen && !lock.stay && !lock.unlock && !HoldSwitch_GetLogicalState())
-        lock.unlock = api->timer_start(self, HOLD_SETTLE_MS, 0, late_unlock, NULL);
+        lock.unlock = rv_timer_start(self, HOLD_SETTLE_MS, 0, late_unlock, NULL);
     read_time(&v.now);
     struct rgb theme;
-    lock.theme_seen = lock_theme_accent(g, &theme) ? 2 : 1;
+    lock.theme_seen = lock_theme_accent(&theme) ? 2 : 1;
     struct lock_areas areas;
-    lock_draw(g, width, height, &v, &areas);
+    lock_draw(width, height, &v, &areas);
     lock.minute = v.now.minute;
     lock.second = v.now.second;
     lock.elapsed = (int)(lock.position / 1000);
@@ -627,7 +626,7 @@ static int input(const struct rv_context *ctx, const struct rv_input *in)
     (void)ctx;
     if (lock.stay && in->kind == RV_INPUT_WHEEL) {
         if (!lock.leave)
-            lock.leave = api->timer_start(self, 1, 0, leave, NULL);
+            lock.leave = rv_timer_start(self, 1, 0, leave, NULL);
         return 1;
     }
     return 0;
@@ -661,14 +660,14 @@ static void closed(const struct rv_context *ctx)
         return;
     }
     log_event(EV_CLOSED, lock.popping);
-    rv_timer_cancel(api, self, &lock.watch);
-    rv_timer_cancel(api, self, &lock.drop);
+    rv_timer_cancel(self, &lock.watch);
+    rv_timer_cancel(self, &lock.drop);
     lock.shown = 0;
     lock.locked_screen = 0;
     lock.controller = NULL;
     lock.covered = 0;
-    rv_timer_cancel(api, self, &lock.unlock);
-    rv_timer_cancel(api, self, &lock.leave);
+    rv_timer_cancel(self, &lock.unlock);
+    rv_timer_cancel(self, &lock.leave);
     lock.stay = 0; /* the cover stays for the next lock during this song */
     rearm(); /* stops the timer */
 }
@@ -701,7 +700,7 @@ static void apply(void *arg)
         else if (video_playing())
             log_event(EV_SKIP, SKIP_VIDEO);
         else
-            log_event(EV_PUSH, (uint32_t)api->ui_push(self, "lock", (void *)1));
+            log_event(EV_PUSH, (uint32_t)rv_ui_push(self, "lock", (void *)1));
     } else {
         if ((lock.shown && lock.locked_screen) || lock.stale)
             unlock_screen(0); /* closing stops the timer */
@@ -733,7 +732,7 @@ static void light_on_unlock(void)
 
 static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
 {
-    uint32_t result = api->hook_next(next, system, locked, 0, 0, 0, 0);
+    uint32_t result = rv_hook_next(next, system, locked, 0, 0, 0, 0);
     if (!locked)
         light_on_unlock();
     lock.want = locked != 0;
@@ -741,7 +740,7 @@ static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
     lock.hold_sleeps = lock.sleeps;
     lock.hold_near_wake = lock.asleep || near_wake();
     /* The latest change wins: restart the settle wait. */
-    rv_timer_cancel(api, self, &lock.pending);
+    rv_timer_cancel(self, &lock.pending);
     if (lock.hold_near_wake) {
         /* The iPod is asleep or only just woke to note the switch: start
          * nothing, so it goes back to sleep and wakes exactly as stock. A
@@ -750,7 +749,7 @@ static uint32_t on_hold(uint32_t system, uint32_t locked, const void *next)
         log_event(EV_SKIP, SKIP_NEAR_WAKE);
         return result;
     }
-    lock.pending = api->timer_start(self, HOLD_SETTLE_MS, 0, apply, NULL);
+    lock.pending = rv_timer_start(self, HOLD_SETTLE_MS, 0, apply, NULL);
     return result;
 }
 
@@ -773,24 +772,24 @@ static void set_enabled(int on)
     if (on) {
         for (unsigned i = 0; i < HOOK_COUNT; i++)
             if (!bound[i])
-                bound[i] = api->hook_bind(self, &hooks[i]) == RV_OK;
+                bound[i] = rv_hook_bind(self, &hooks[i]) == RV_OK;
         return;
     }
     lock.want = 0;
-    rv_timer_cancel(api, self, &lock.pending);
-    rv_timer_cancel(api, self, &lock.watch);
-    rv_timer_cancel(api, self, &lock.unlock);
+    rv_timer_cancel(self, &lock.pending);
+    rv_timer_cancel(self, &lock.watch);
+    rv_timer_cancel(self, &lock.unlock);
     /* Close the lock screen only while it is the top screen (closing one with
      * another above it corrupts the iPod's screen stack); a covered or stale
      * one closes itself once it is on top again (draw). */
     if (lock.shown && lock.locked_screen && navigator_top() == lock.controller) {
         lock.popping = 1;
-        api->ui_pop(self);
+        rv_ui_pop(self);
         lock.popping = 0;
     }
     for (unsigned i = 0; i < HOOK_COUNT; i++)
         if (bound[i]) {
-            api->hook_unbind(self, &hooks[i]);
+            rv_hook_unbind(self, &hooks[i]);
             bound[i] = 0;
         }
     lock.asleep = 0;
@@ -804,8 +803,8 @@ static void setting_changed(uint16_t key)
      * there moves to KEY_INK once (one place later, after Match Theme). */
     if (key == RV_SETTING_KEY_ALL && setting(KEY_COLOR) > 0) {
         int old = setting(KEY_COLOR);
-        api->setting_set_int(self, KEY_COLOR, 0);
-        api->setting_set_int(self, KEY_INK, old + 1);
+        rv_setting_set_int(self, KEY_COLOR, 0);
+        rv_setting_set_int(self, KEY_INK, old + 1);
     }
 }
 
@@ -972,13 +971,13 @@ static const char *theme_status(const struct rv_context *ctx)
     }
 }
 
-/* Settings > Lock Screen: the switch and a preview, then one short page per
+/* Lock Screen's page: the switch and a preview, then one short page per
  * part of the screen, then what happens on unlock, and the diagnostics last. */
 static const struct rv_row rows[] = {
     RV_ROW_SETTING("Lock Screen", KEY_ENABLED),
     RV_ROW_PUSH("Preview", "lock"),
     RV_ROW_PUSH("Clock", "clock"),
-    RV_ROW_PUSH("Appearance", "appearance"),
+    RV_ROW_PUSH("Colors", "colors"),
     RV_ROW_PUSH("Now Playing", "song"),
     RV_ROW_PUSH("Unlocking", "unlocking"),
     RV_ROW_PUSH("Diagnostics", "diagnostics"),
@@ -991,7 +990,7 @@ static const struct rv_row clock_rows[] = {
     RV_ROW_SETTING("Date", KEY_DATE),
 };
 
-static const struct rv_row appearance_rows[] = {
+static const struct rv_row color_rows[] = {
     RV_ROW_INFO("Theme", theme_status),
     RV_ROW_SETTING("Clock Color", KEY_INK),
     RV_ROW_PUSH("Mix Custom Color", "custom"),
@@ -1018,7 +1017,7 @@ static const struct rv_screen screens[] = {
     RV_SCREEN_LIST("settings", "Lock Screen", rows,
                    .bitmap = RV_BITMAP("settings-lock-screen")),
     RV_SCREEN_LIST("clock", "Clock", clock_rows),
-    RV_SCREEN_LIST("appearance", "Appearance", appearance_rows),
+    RV_SCREEN_LIST("colors", "Colors", color_rows),
     RV_SCREEN_LIST("song", "Now Playing", song_rows),
     RV_SCREEN_LIST("unlocking", "Unlocking", unlocking_rows),
     RV_SCREEN_LIST("diagnostics", "Diagnostics", diagnostics_rows),
@@ -1031,20 +1030,24 @@ static const struct rv_screen screens[] = {
                            .dynamic.empty = "Nothing yet: lock and unlock first"),
 };
 
+/* Settings > Appearance > Lock Screen, after Appearance's own rows. Without
+ * the Appearance extension (removed, or failed to start) the row falls back
+ * to Settings, after Date & Time. */
 static const struct rv_menu_entry entries[] = {
     RV_MENU_ENTRY(RV_MENU_SETTINGS, RV_SETTINGS_DATE_TIME,
                   RV_ROW_PUSH("Lock Screen", "settings"),
-                  .pane = RV_PANE(.bitmap = RV_BITMAP("settings-lock-screen")),
-                  .caption_setting = KEY_ENABLED),
+                  .pane = RV_PANE(.bitmap = RV_BITMAP("settings-lock-screen"),
+                                  .caption_setting = KEY_ENABLED),
+                  .host = "appearance", .host_screen = "appearance"),
 };
 
 static void unload(void)
 {
-    rv_timer_cancel(api, self, &lock.wake);
-    rv_timer_cancel(api, self, &lock.unlock);
-    rv_timer_cancel(api, self, &lock.pending);
-    rv_timer_cancel(api, self, &lock.watch);
-    rv_timer_cancel(api, self, &lock.drop);
+    rv_timer_cancel(self, &lock.wake);
+    rv_timer_cancel(self, &lock.unlock);
+    rv_timer_cancel(self, &lock.pending);
+    rv_timer_cancel(self, &lock.watch);
+    rv_timer_cancel(self, &lock.drop);
     art_stop();
 }
 
@@ -1057,10 +1060,8 @@ static const struct rv_descriptor extension = {
     .unload = unload,
 };
 
-const struct rv_descriptor *rv_module_entry(const struct rv_api *core,
-                                            rv_extension_handle handle)
+const struct rv_descriptor *rv_module_entry(rv_extension_handle handle)
 {
-    api = core;
     self = handle;
     return &extension;
 }

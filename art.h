@@ -21,10 +21,10 @@ void art_update(uint64_t id);
  * due (at least 50). 0 when there is nothing to retry. */
 uint32_t art_retry_ms(void);
 
-/* The square as a BMap for rv_gfx.bmap, or NULL when there is no cover. */
+/* The square as a BMap for rv_gfx_bmap, or NULL when there is no cover. */
 const void *art_bitmap(void);
 
-/* What the last ask saw, for Settings > Lock Screen > Diagnostics. */
+/* What the last ask saw, for Lock Screen > Diagnostics. */
 struct art_diag {
     int attempted;
     int attempts;      /* asks for this song so far */

@@ -4,19 +4,24 @@ A RepriseOS extension that shows a lock screen while the Hold switch is on: a cl
 style and colour you choose, the date, and the song that plays with its progress. Switch
 Hold off and you are back where you were.
 
+Needs RepriseOS 0.5.0 or later (RVX API 2.4).
+
 ![Eight combinations of style, colour and background](screenshots/preview.png)
 
 *Host-rendered previews (`tools/preview.c`), not device screenshots. The text uses a
 stand-in pixel font in place of the iPod's own fonts, so check type on the device.*
 
-## Settings → Lock Screen
+## Settings → Appearance → Lock Screen
+
+Lock Screen sits in the Appearance menu, after Appearance's own rows. Without the
+Appearance extension it falls back to Settings, after Date & Time.
 
 | Row | Choices |
 |---|---|
 | **Lock Screen** | On (default) or Off. Off takes effect at once, no restart: Lock Screen unbinds its Hold and sleep hooks and stops its timers, so the iPod behaves as if it weren't installed. Only its code in memory and this page remain, to turn it back on. |
 | **Preview** | opens the lock screen without locking; Menu closes it |
 | **Clock** | the page below |
-| **Appearance** | the page below |
+| **Colors** | the page below |
 | **Now Playing** | the page below |
 | **Unlocking** | the page below |
 | **Diagnostics** | **Artwork Details** (what the player returned for the last cover ask) and **Lock Events** (Hold, sleep and covering, newest first) |
@@ -30,11 +35,11 @@ stand-in pixel font in place of the iPod's own fonts, so check type on the devic
 | **Seconds** | off by default: small seconds beside digital clocks, a second hand on Analog |
 | **Date** | on or off |
 
-**Appearance**
+**Colors**
 
 | Row | Choices |
 |---|---|
-| **Theme** | a status line: **Following your theme** when another extension (Theme Color, or a full theme) recolours the iPod and Clock Color is Match Theme; **Theme found, not followed** when you chose another colour; **No theme** when the iPod has its stock colours. The colours can only be read while the lock screen draws, so until it has been shown once (lock, or **Preview**) it says to open Preview |
+| **Theme** | a status line: **Following your theme** when Appearance (a theme or an Accent) or another extension recolours the iPod and Clock Color is Match Theme; **Theme found, not followed** when you chose another colour; **No theme** when the iPod has its stock colours. The colours can only be read while the lock screen draws, so until it has been shown once (lock, or **Preview**) it says to open Preview |
 | **Clock Color** | **Match Theme** (the default: your theme's accent; with no theme, the same as Neutral), **Neutral** (the theme's text colour: black on the light theme, light grey in Dark Mode), Blue, Red, Orange, Yellow, Green, Teal, Indigo, Purple, Pink, or **Custom**. It colours the clock, and the background with Tint or Gradient |
 | **Mix Custom Color** | mix any colour: Hue, Saturation and Brightness, with a live preview of your clock style. Turn the wheel to pick a field, Select to edit, Select or Menu to step back, hold Select to reset. The first change switches Clock Color to Custom |
 | **Background** | **Plain** (the theme's), **Tint** (washed with the colour), **Gradient** (the colour fading down), **Black** |
@@ -64,8 +69,8 @@ dark colours are lightened so they stay readable. Long titles are cut with an el
 | Hold | A filter on `RV_SITE_SystemUI_HandleHoldChange_call`. The tracked Ghidra analysis shows Apple calls `SystemUI_HandleHoldChange(system, locked)` on the UI thread. The filter lets Apple finish, then a 1 ms one-shot timer pushes or pops the screen outside Apple's event dispatch. This is the only hook: everything else draws on the extension's own canvas. |
 | Light on Unlock | Apple's unlock restarts the idle timer and posts PowerController event 17, which the PowerController's transition table (`PowerController_Transitions`, entries of state, event, next state) ignores in its light-off states. That's why the light stays off when unlocking while music plays, on stock too (checked on Apple's firmware). A button press posts event 22 (`PowerController_ObserveInput`), which moves those states to light-on. After an unlock, Lock Screen posts 22 with `PowerController_PostEvent`: the same power signal as touching a button, with no key reaching a screen, and the light then goes off on its normal timer. Skipped while a game holds the wheel (`PowerController_claims_wheel_events`, which Apple's unlock also checks) and within 1.5 s of a sleep call, where waking already lights the screen. Found by disassembling `SystemUI_HandleHoldChange`, `PowerController_ObserveInput` and the transition table. |
 | Hold around sleep | Sleep, wake and the backlight stay stock. Every Lock Screen timer is cancelled as the iPod enters sleep: a timer left armed woke the iPod in the background, and it then skipped turning the light on at unlock (hold Play to sleep, Hold on, Hold off; fixed in 0.4.9). A Hold change while asleep, or within 1.5 s after a sleep call, starts nothing. The first refresh after a sleep call waits at least 1.5 s, so a brief wake that sleeps again sees no Lock Screen activity. A Hold change is otherwise acted on 600 ms later, if no sleep call ran in between. (Unlocking while music plays leaves the light off on stock too: checked on Apple's firmware.) A lock screen still open after such an unlock closes on its next draw. |
-| Sleep and the iPod's own screens | The iPod's sleep, brightness and refresh behaviour stays stock, playing or not. Filters on the iPod's two sleep calls (core sites, chained after the core's own settings flush) stop the lock screen's timer before sleep and restart it after, passing the mode and wake flags through untouched. When the iPod brings its own screen forward under Hold (Now Playing with its idle clock, or the stack rebuilt after sleep), the lock screen yields: it doesn't reopen or push itself back, and once covered its timer stops. Covering is noticed on wakes the timer makes anyway, by asking the iPod's Navigator which screen is on top. (A ScreenController deactivate vtable hook can't see it: RepriseOS gives extension screens a private copy of the controller vtable.) Settings > Lock Screen > Lock Events logs Hold changes with the screen they happened on, what covered the lock screen, skips and sleep, to diagnose this on a device. It never touches the backlight. Unlocking closes it. |
-| Match Theme | A theme that recolours the iPod sets RepriseOS's colour roles (`api->ui_set_colors`), which canvases read through `rv_gfx.color`. While drawing, Lock Screen compares the highlight, accent-text and selection-bar roles with the stock light and dark values. If they differ, it uses the accent-text role, the theme's accent already made readable on the background (Theme Color does this). Nothing polls: the check is three reads in the draw that happens anyway. A colour chosen in 0.7 or earlier (the old Color setting) is moved to Clock Color once at start-up. |
+| Sleep and the iPod's own screens | The iPod's sleep, brightness and refresh behaviour stays stock, playing or not. Filters on the iPod's two sleep calls (core sites, chained after the core's own settings flush) stop the lock screen's timer before sleep and restart it after, passing the mode and wake flags through untouched. When the iPod brings its own screen forward under Hold (Now Playing with its idle clock, or the stack rebuilt after sleep), the lock screen yields: it doesn't reopen or push itself back, and once covered its timer stops. Covering is noticed on wakes the timer makes anyway, by asking the iPod's Navigator which screen is on top. (A ScreenController deactivate vtable hook can't see it: RepriseOS gives extension screens a private copy of the controller vtable.) Settings > Appearance > Lock Screen > Diagnostics > Lock Events logs Hold changes with the screen they happened on, what covered the lock screen, skips and sleep, to diagnose this on a device. It never touches the backlight. Unlocking closes it. |
+| Match Theme | Appearance (a theme or an Accent) or another extension sets RepriseOS's colour roles (`rv_ui_set_colors`), which canvases read through `rv_gfx_color`. While drawing, Lock Screen compares the highlight and accent-text roles with the core's stock values, which Appearance restores when no look is set. If they differ, it uses the accent-text role, the accent already made readable on the background. Dark Mode alone keeps the stock accent, so it counts as no theme. Nothing polls: the check is two reads in the draw that happens anyway. A colour chosen in 0.7 or earlier (the old Color setting) is moved to Clock Color once at start-up. |
 | Faces | `face.c` draws every style with `rv_gfx` fills only (no bitmaps), so any size and colour works. Analog uses a 60-step Q14 sine table. |
 | Layout | `screen.c` takes a `struct lock_view` (time, song, settings) and draws without firmware calls, so the host preview tool runs the real layout code. |
 | Battery | One one-shot timer, running only while Hold is on or the screen is open, sleeps as long as it can (`clock_next_wake`). It wakes every second only with Seconds on; every 5 seconds while a song plays (to catch song changes and move the progress bar); otherwise, including while paused (noticed when the position stops moving), once a minute, landing on the minute change; A wake reads the clock and checks which song plays without copying its text. It redraws only when something shown changed, and always the whole canvas: on RepriseOS, `ui_invalidate_rect` repaints the whole screen but clips the canvas, which wiped everything else (0.2's seconds bug). An idle locked hour with no song shown is about 60 wakes. |
@@ -110,7 +115,8 @@ dark colours are lightened so they stay readable. Long titles are cut with an el
 
 ## Build
 
-You need the [RepriseOS RVX SDK](https://github.com/RepriseOS/repriseos/tree/main/rvx-sdk),
+You need the [RepriseOS RVX SDK](https://github.com/RepriseOS/repriseos/tree/main/rvx-sdk) 2.4
+(in the RepriseOS 0.5.0 release as `repriseos-rvx-sdk-2.4.0.tar.gz`),
 Python 3.11+ and the Rockbox `arm-elf-eabi-` GCC 9.5.0 toolchain:
 
 ```sh
@@ -119,7 +125,7 @@ make SDK=/path/to/rvx-sdk PYTHON=python3.11 CROSS_COMPILE=arm-elf-eabi-
 
 Copy `build/lock-screen.rvx` to `/Reprise/Extensions/` on the iPod, eject and restart. It
 starts on. RepriseOS loads every extension in that folder at boot and has no switch of its
-own to stop one while running. Use **Settings → Lock Screen → Lock Screen: Off** to turn it
+own to stop one while running. Use **Settings → Appearance → Lock Screen → Lock Screen: Off** to turn it
 off without a restart, or remove the file and restart to unload it completely. RepriseOS
 saves extension settings before the iPod sleeps or enters disk mode, so after changing one,
 let the iPod sleep (or eject it) before a hard reset.

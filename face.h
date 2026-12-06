@@ -14,13 +14,13 @@ struct face_ink {
 };
 
 /* How tall face_draw would draw in `area`, without drawing. */
-int face_height(const struct rv_gfx *g, int style, const struct rv_rect *area,
+int face_height(int style, const struct rv_rect *area,
                 const struct clock_time *time, int hours24, int seconds);
 
 /* Draws the clock in `style` as large as fits `area`, centred across it and
  * from its top. `seconds` adds the seconds: small beside the digits, or a
  * second hand. Returns the bottom row the face used. */
-int face_draw(const struct rv_gfx *g, int style, const struct rv_rect *area,
+int face_draw(int style, const struct rv_rect *area,
               const struct clock_time *time, int hours24, int seconds,
               const struct face_ink *ink);
 

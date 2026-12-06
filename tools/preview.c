@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
 /* Host previews of the lock screen: runs screen.c and face.c against a fake
- * rv_gfx that paints into a 320 x 218 buffer (the canvas under the title bar)
+ * set of rv_gfx_ exports that paints into a 320 x 218 buffer (the canvas under the title bar)
  * and writes PPM files. The text is a stand-in 5 x 7 font stretched to about
  * the stock fonts' size, so these show layout and colour, not exact type.
  *
  *   cc -std=c11 -I$SDK -I. tools/preview.c screen.c face.c clock.c color.c \
- *      shared.c $SDK/rv_libc.c -o build/preview && build/preview build/preview
+ *      shared.c thumb.c $SDK/rv_libc.c $SDK/rv_canvas.c -o build/preview && build/preview build/preview
  *
  * The glyphs are RepriseOS's panic-screen font (payload/panic.c, GPL-3.0). */
 
@@ -195,17 +195,22 @@ static void make_cover(void)
     thumb_scale(src, C, C, C * 2, out, THUMB_SIZE, RV_CANVAS_BMAP_PITCH(THUMB_SIZE));
 }
 
-static const struct rv_gfx gfx = {
-    .size = sizeof gfx,
-    .color = color,
-    .fill = fill,
-    .text = text,
-    .measure = measure,
-    .line_height = height_of,
-    .text_in = text_in,
-    .bmap = bmap,
-    .mix = mix,
-};
+/* The core's drawing exports, on the host. */
+rv_color(rv_gfx_color)(uint8_t role) { return color(role); }
+void(rv_gfx_fill)(const struct rv_rect *r, rv_color c) { fill(r, c); }
+void(rv_gfx_text)(int x, int y, uint8_t font, rv_color c, const char *s) { text(x, y, font, c, s); }
+int(rv_gfx_measure)(uint8_t font, const char *s) { return measure(font, s); }
+int(rv_gfx_line_height)(uint8_t font) { return height_of(font); }
+void(rv_gfx_text_in)(const struct rv_rect *r, uint8_t font, rv_color c, const char *s,
+                     int8_t align)
+{
+    text_in(r, font, c, s, align);
+}
+void(rv_gfx_bmap)(int x, int y, const void *block) { bmap(x, y, block); }
+/* rv_canvas.c links it; the lock screen never draws a bar. */
+void(rv_gfx_bar)(const struct rv_rect *r) { fill(r, color(RV_COLOR_HIGHLIGHT)); }
+rv_color(rv_gfx_mix)(rv_color from, rv_color to, uint8_t weight) { return mix(from, to, weight); }
+
 
 static void write_ppm(const char *path)
 {
@@ -279,7 +284,7 @@ int main(int argc, char **argv)
         };
         struct lock_areas areas;
         memset(pixels, 0, sizeof pixels);
-        lock_draw(&gfx, W, H, &v, &areas);
+        lock_draw(W, H, &v, &areas);
         char path[512];
         snprintf(path, sizeof path, "%s/%s.ppm", dir, s->name);
         write_ppm(path);

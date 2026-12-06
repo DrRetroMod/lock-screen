@@ -25,7 +25,7 @@ struct lock_areas {
     struct rv_rect clock, progress;
 };
 
-void lock_draw(const struct rv_gfx *g, int width, int height, const struct lock_view *v,
+void lock_draw(int width, int height, const struct lock_view *v,
                struct lock_areas *out);
 
 #endif

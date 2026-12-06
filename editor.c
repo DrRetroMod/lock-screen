@@ -14,7 +14,6 @@
 #include "rv_ui.h"
 #include "shared.h"
 
-static const struct rv_api *api;
 static rv_extension_handle self;
 
 enum { DEPTH_FIELD, DEPTH_EDIT, DEPTHS };
@@ -48,7 +47,7 @@ static struct {
 
 static int value(int field)
 {
-    return rv_clamp(api->setting_get_int(self, keys[field]), 0, maxima[field]);
+    return rv_clamp(rv_setting_get_int(self, keys[field]), 0, maxima[field]);
 }
 
 static struct hsb current(void)
@@ -81,30 +80,28 @@ static struct rgb along(int field, struct hsb hsb, int at)
  * being mixed, with its hex code. */
 static void draw_preview(const struct rv_canvas *c, struct rgb color)
 {
-    const struct rv_gfx *g = c->gfx;
     struct clock_time sample = {2026, 1, 1, 10, 9, 30};
     struct face_ink ink = {c->colors[RV_CANVAS_TEXT], argb(color),
-                           c->colors[RV_CANVAS_MUTED]};
+                           c->colors[RV_CANVAS_DIM]};
     char hex[8];
     color_hex(color, hex);
-    int hex_w = g->measure(RV_FONT_TEXT, "#000000") + 12;
+    int hex_w = rv_gfx_measure(RV_FONT_TEXT, "#000000") + 12;
     struct rv_rect area = {0, PREVIEW_TOP, (int16_t)(c->width - hex_w),
                            PREVIEW_HEIGHT};
-    face_draw(g, api->setting_get_int(self, KEY_STYLE), &area, &sample, 0, 0, &ink);
+    face_draw(rv_setting_get_int(self, KEY_STYLE), &area, &sample, 0, 0, &ink);
     struct rv_rect label = {(int16_t)(c->width - hex_w), PREVIEW_TOP,
                             (int16_t)(hex_w - 8), PREVIEW_HEIGHT};
-    g->text_in(&label, RV_FONT_TEXT, ink.dim, hex, RV_ALIGN_RIGHT);
+    rv_gfx_text_in(&label, RV_FONT_TEXT, ink.dim, hex, RV_ALIGN_RIGHT);
 }
 
 static void draw_track(const struct rv_canvas *c, int field, struct hsb hsb, int y)
 {
-    const struct rv_gfx *g = c->gfx;
     int left = TRACK_MARGIN, width = c->width - 2 * TRACK_MARGIN;
     int max = maxima[field];
     for (int x = 0; x < width; x += TRACK_STEP) {
         int columns = width - x < TRACK_STEP ? width - x : TRACK_STEP;
         int at = rv_clamp((x + columns / 2) * max / (width - 1), 0, max);
-        g->fill(&(struct rv_rect){(int16_t)(left + x), (int16_t)y, (int16_t)columns,
+        rv_gfx_fill(&(struct rv_rect){(int16_t)(left + x), (int16_t)y, (int16_t)columns,
                                   TRACK_HEIGHT},
                 argb(along(field, hsb, at)));
     }
@@ -114,7 +111,7 @@ static void draw_track(const struct rv_canvas *c, int field, struct hsb hsb, int
                    RV_CANVAS_TEXT);
     rv_canvas_rect(c, knob - KNOB + 1, y - KNOB + 1, 2 * KNOB - 1,
                    TRACK_HEIGHT + 2 * KNOB - 2, RV_CANVAS_BACKGROUND);
-    g->fill(&(struct rv_rect){(int16_t)(knob - KNOB + 2), (int16_t)(y - KNOB + 2),
+    rv_gfx_fill(&(struct rv_rect){(int16_t)(knob - KNOB + 2), (int16_t)(y - KNOB + 2),
                               2 * KNOB - 3, TRACK_HEIGHT + 2 * KNOB - 4},
             argb(along(field, hsb, now)));
 }
@@ -125,13 +122,13 @@ static const char *label(int field, char *out, uint32_t capacity)
     return out;
 }
 
-static void draw(const struct rv_context *ctx, const struct rv_gfx *g, int width,
+static void draw(const struct rv_context *ctx, int width,
                  int height)
 {
     struct rv_canvas c;
     struct hsb hsb = current();
     (void)ctx;
-    rv_canvas_begin(&c, g, width, height);
+    rv_canvas_begin(&c, width, height);
     draw_preview(&c, color_from_hsb(hsb));
     for (int field = 0; field < FIELD_COUNT; field++) {
         char text[16];
@@ -147,10 +144,10 @@ static void draw(const struct rv_context *ctx, const struct rv_gfx *g, int width
 
 static void set(int field, int next)
 {
-    if (api->setting_get_int(self, KEY_INK) != COLOR_CUSTOM)
-        api->setting_set_int(self, KEY_INK, COLOR_CUSTOM);
+    if (rv_setting_get_int(self, KEY_INK) != COLOR_CUSTOM)
+        rv_setting_set_int(self, KEY_INK, COLOR_CUSTOM);
     if (next != value(field))
-        api->setting_set_int(self, keys[field], next);
+        rv_setting_set_int(self, keys[field], next);
 }
 
 static void wheel(int delta)
@@ -184,7 +181,7 @@ static int input(const struct rv_context *ctx, const struct rv_input *input)
     default:
         break;
     }
-    api->ui_invalidate(self);
+    rv_ui_invalidate(self, NULL);
     return 1;
 }
 
@@ -205,10 +202,8 @@ static const struct rv_descriptor module = {
     RV_SCREENS(screens),
 };
 
-const struct rv_descriptor *rv_module_entry(const struct rv_api *core,
-                                            rv_extension_handle handle)
+const struct rv_descriptor *rv_module_entry(rv_extension_handle handle)
 {
-    api = core;
     self = handle;
     return &module;
 }

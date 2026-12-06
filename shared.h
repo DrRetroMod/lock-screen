@@ -71,7 +71,6 @@ struct rgb lock_color(int choice, struct hsb custom, struct rgb neutral);
 /* Whether the colour roles differ from the stock ones, light or dark: some
  * extension (Theme Color, a full theme) recolours the interface. Then its
  * accent, as text readable on the background, is in *accent. */
-struct rv_gfx;
-int lock_theme_accent(const struct rv_gfx *g, struct rgb *accent);
+int lock_theme_accent(struct rgb *accent);
 
 #endif

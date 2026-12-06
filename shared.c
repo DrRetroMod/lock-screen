@@ -22,25 +22,20 @@ static const struct rgb presets[COLOR_COUNT] = {
     [COLOR_PINK] = {212, 52, 124},
 };
 
-/* RepriseOS's stock roles (as Theme Color restores them), light and dark:
- * the highlight, the accent text and the selection bar's end. */
-static const rv_color stock_accents[2][3] = {
-    {0xff2688db, 0xff1479d5, 0xff2278cc},
-    {0xff157fc4, 0xff30abff, 0xff145e90},
-};
+/* RepriseOS's stock roles (RVX API 2.4), which the core keeps while no
+ * Appearance theme or accent is set: the highlight and the accent text. Dark
+ * Mode on its own keeps the stock accent, so it is no theme here. */
+static const rv_color stock_accent[2] = {0xff0084dc, 0xff3185d0};
 
-int lock_theme_accent(const struct rv_gfx *g, struct rgb *accent)
+int lock_theme_accent(struct rgb *accent)
 {
-    rv_color now[3] = {g->color(RV_COLOR_HIGHLIGHT) | 0xff000000u,
-                       g->color(RV_COLOR_ACCENT_TEXT) | 0xff000000u,
-                       g->color(RV_COLOR_BAR_END) | 0xff000000u};
-    for (int mode = 0; mode < 2; mode++)
-        if (now[0] == stock_accents[mode][0] && now[1] == stock_accents[mode][1] &&
-            now[2] == stock_accents[mode][2])
-            return 0;
-    accent->r = (uint8_t)(now[1] >> 16);
-    accent->g = (uint8_t)(now[1] >> 8);
-    accent->b = (uint8_t)now[1];
+    rv_color highlight = rv_gfx_color(RV_COLOR_HIGHLIGHT) | 0xff000000u;
+    rv_color text = rv_gfx_color(RV_COLOR_ACCENT_TEXT) | 0xff000000u;
+    if (highlight == stock_accent[0] && text == stock_accent[1])
+        return 0;
+    accent->r = (uint8_t)(text >> 16);
+    accent->g = (uint8_t)(text >> 8);
+    accent->b = (uint8_t)text;
     return 1;
 }
 

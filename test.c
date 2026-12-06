@@ -193,26 +193,21 @@ static void hands(void)
 }
 
 static rv_color test_roles[RV_COLOR_ROLE_COUNT];
-static rv_color test_role(uint8_t role)
+/* The core export lock_theme_accent reads, on the host. */
+rv_color(rv_gfx_color)(uint8_t role)
 {
     return test_roles[role];
 }
 
 static void theme(void)
 {
-    struct rv_gfx g = {.size = sizeof g, .color = test_role};
     struct rgb c;
-    test_roles[RV_COLOR_HIGHLIGHT] = 0xff2688db; /* stock light */
-    test_roles[RV_COLOR_ACCENT_TEXT] = 0xff1479d5;
-    test_roles[RV_COLOR_BAR_END] = 0xff2278cc;
-    CHECK(!lock_theme_accent(&g, &c), "stock light is no theme");
-    test_roles[RV_COLOR_HIGHLIGHT] = 0xff157fc4; /* stock dark */
-    test_roles[RV_COLOR_ACCENT_TEXT] = 0xff30abff;
-    test_roles[RV_COLOR_BAR_END] = 0xff145e90;
-    CHECK(!lock_theme_accent(&g, &c), "stock dark is no theme");
+    test_roles[RV_COLOR_HIGHLIGHT] = 0xff0084dc; /* stock (no Appearance look) */
+    test_roles[RV_COLOR_ACCENT_TEXT] = 0xff3185d0;
+    CHECK(!lock_theme_accent(&c), "stock is no theme");
     test_roles[RV_COLOR_ACCENT_TEXT] = 0xffcc2430; /* a red theme */
     test_roles[RV_COLOR_HIGHLIGHT] = 0xffcc2430;
-    CHECK(lock_theme_accent(&g, &c) && c.r == 0xcc && c.g == 0x24 && c.b == 0x30,
+    CHECK(lock_theme_accent(&c) && c.r == 0xcc && c.g == 0x24 && c.b == 0x30,
           "theme accent");
     CHECK(strcmp(color_labels[COLOR_THEME], "Match Theme") == 0, "theme label");
 }
