@@ -1,7 +1,7 @@
 id = "lock-screen"
 name = "Lock Screen"
 description = "Show a clock in the style and colour you choose, the date and the playing song while the Hold switch is on."
-version = "1.0.0"
+version = "1.1.0"
 author = "Lock Screen contributors"
 license = "GPL-3.0-only"
 api = "2.4"
