@@ -1,7 +1,7 @@
 id = "lock-screen"
 name = "Lock Screen"
 description = "Show a clock in the style and colour you choose, the date and the playing song while the Hold switch is on."
-version = "1.1.1"
+version = "1.1.2"
 author = "Dr.RetroMod"
 license = "GPL-3.0-only"
 repository = "https://github.com/DrRetroMod/lock-screen"
