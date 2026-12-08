@@ -4,7 +4,7 @@ A RepriseOS extension that shows a lock screen while the Hold switch is on: a cl
 style and colour you choose, the date, and the song that plays with its progress. Switch
 Hold off and you are back where you were.
 
-Needs RepriseOS 0.5.0 or later (RVX API 2.4).
+Needs RepriseOS 0.5.3 or later (RVX API 2.6).
 
 ![Eight combinations of style, colour and background](screenshots/preview.png)
 
@@ -120,7 +120,7 @@ dark colours are lightened so they stay readable. Long titles are cut with an el
 ## Build
 
 You need the [RepriseOS RVX SDK](https://github.com/RepriseOS/repriseos/tree/main/rvx-sdk) 2.4
-(in the RepriseOS 0.5.0 release as `repriseos-rvx-sdk-2.4.0.tar.gz`),
+(in the RepriseOS 0.5.3 release as `repriseos-rvx-sdk-2.6.0.tar.gz`),
 Python 3.11+ and the Rockbox `arm-elf-eabi-` GCC 9.5.0 toolchain:
 
 ```sh
