@@ -22,7 +22,7 @@ static const struct rgb presets[COLOR_COUNT] = {
     [COLOR_PINK] = {212, 52, 124},
 };
 
-/* RepriseOS's stock roles (RVX API 2.4), which the core keeps while no
+/* RepriseOS's stock roles, which the core keeps while no
  * Appearance theme or accent is set: the highlight and the accent text. Dark
  * Mode on its own keeps the stock accent, so it is no theme here. */
 static const rv_color stock_accent[2] = {0xff0084dc, 0xff3185d0};
