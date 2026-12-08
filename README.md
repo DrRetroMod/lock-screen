@@ -119,7 +119,7 @@ dark colours are lightened so they stay readable. Long titles are cut with an el
 
 ## Build
 
-You need the [RepriseOS RVX SDK](https://github.com/RepriseOS/repriseos/tree/main/rvx-sdk) 2.4
+You need the [RepriseOS RVX SDK](https://github.com/RepriseOS/repriseos/tree/main/rvx-sdk) 2.6
 (in the RepriseOS 0.5.3 release as `repriseos-rvx-sdk-2.6.0.tar.gz`),
 Python 3.11+ and the Rockbox `arm-elf-eabi-` GCC 9.5.0 toolchain:
 
