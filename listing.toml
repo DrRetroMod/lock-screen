@@ -1,2 +1,6 @@
 author_handle = "DrRetroMod"
 details = "Switch Hold on and the iPod shows a clock, the date and the song that plays, with its cover and a progress bar; switch it off and you are back where you were. Settings > Appearance > Lock Screen picks the clock style (Segment, Thin, Dots or Analog), its colour (Match Theme follows your Appearance theme or accent, or choose Neutral, a preset or mix your own), the background (Plain, Tint, Gradient or Black), what shows, and what unlocking does: light the screen, and while music plays keep the lock screen up until the wheel turns."
+
+[[screenshots]]
+file = "screenshots/preview.png"
+alt = "Host-rendered previews of the Segment, Thin, Dots and Analog clocks with different colours and backgrounds. Text uses a stand-in font."
