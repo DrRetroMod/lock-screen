@@ -209,7 +209,6 @@ static void theme(void)
     test_roles[RV_COLOR_HIGHLIGHT] = 0xffcc2430;
     CHECK(lock_theme_accent(&c) && c.r == 0xcc && c.g == 0x24 && c.b == 0x30,
           "theme accent");
-    CHECK(strcmp(color_labels[COLOR_THEME], "Match Theme") == 0, "theme label");
 }
 
 static void colors(void)
@@ -228,9 +227,6 @@ static void colors(void)
         c = lock_color(i, custom, neutral);
         CHECK(!color_equal(c, neutral) && (c.r || c.g || c.b), "preset %d unset", i);
     }
-    CHECK(strcmp(color_labels[COLOR_NEUTRAL], "Neutral") == 0, "label");
-    CHECK(strcmp(style_labels[STYLE_ANALOG], "Analog") == 0, "style label");
-    CHECK(strcmp(background_labels[BACKGROUND_BLACK], "Black") == 0, "bg label");
 }
 
 static void thumbs(void)

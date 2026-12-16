@@ -59,10 +59,6 @@ enum lock_background {
 /* Where Custom starts: a soft teal. */
 enum { DEFAULT_HUE = 190, DEFAULT_SATURATION = 70, DEFAULT_BRIGHTNESS = 80 };
 
-extern const char *const style_labels[STYLE_COUNT];
-extern const char *const color_labels[COLOR_COUNT];
-extern const char *const background_labels[BACKGROUND_COUNT];
-
 /* The colour of a choice; Neutral and anything unknown give `neutral`, and so
  * does Match Theme: the caller substitutes the theme's accent when there is one
  * (lock_theme_accent). */

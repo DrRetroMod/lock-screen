@@ -38,7 +38,8 @@ static const int16_t maxima[FIELD_COUNT] = {359, 100, 100};
 static const int16_t defaults[FIELD_COUNT] = {DEFAULT_HUE, DEFAULT_SATURATION,
                                               DEFAULT_BRIGHTNESS};
 static const uint8_t steps[FIELD_COUNT] = {5, 2, 2};
-static const char *const titles[FIELD_COUNT] = {"Hue", "Saturation", "Brightness"};
+static const rv_text_id titles[FIELD_COUNT] = {
+    RV_TEXT(editor, hue), RV_TEXT(editor, saturation), RV_TEXT(editor, brightness)};
 
 static struct {
     struct rv_editor input;
@@ -132,12 +133,13 @@ static void draw(const struct rv_context *ctx, int width,
     draw_preview(&c, color_from_hsb(hsb));
     for (int field = 0; field < FIELD_COUNT; field++) {
         char text[16];
+        const char *title = rv_text(self, titles[field]);
         const char *values[1] = {label(field, text, sizeof text)};
         uint8_t state = field != editor.field              ? RV_CELL_IDLE
                         : editor.input.depth == DEPTH_EDIT ? RV_CELL_EDITING
                                                            : RV_CELL_SELECTED;
         int y = FIELDS_TOP + field * FIELD_PITCH;
-        rv_canvas_fields(&c, y, FIELD_HEIGHT, &titles[field], values, &state, 1);
+        rv_canvas_fields(&c, y, FIELD_HEIGHT, &title, values, &state, 1);
         draw_track(&c, field, hsb, y + FIELD_HEIGHT + TRACK_GAP);
     }
 }
@@ -193,7 +195,7 @@ static void opened(const struct rv_context *ctx)
 }
 
 static const struct rv_screen screens[] = {
-    RV_SCREEN_CANVAS("custom", "Custom Color", draw, input,
+    RV_SCREEN_CANVAS("custom", RV_TEXT(editor, label), draw, input,
                      .transition = RV_TRANSITION_FROM_PANE, .opened = opened),
 };
 

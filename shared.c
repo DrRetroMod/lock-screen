@@ -3,16 +3,6 @@
 #include "shared.h"
 #include "rv_api.h"
 
-const char *const style_labels[STYLE_COUNT] = {"Segment", "Thin", "Dots", "Analog"};
-
-const char *const color_labels[COLOR_COUNT] = {
-    "Match Theme", "Neutral", "Blue",   "Red",  "Orange", "Yellow",
-    "Green",       "Teal",    "Indigo", "Purple", "Pink", "Custom",
-};
-
-const char *const background_labels[BACKGROUND_COUNT] = {"Plain", "Tint", "Gradient",
-                                                         "Black"};
-
 /* The Theme Color presets: readable on the light and the dark background. */
 static const struct rgb presets[COLOR_COUNT] = {
     [COLOR_BLUE] = {35, 108, 197},   [COLOR_RED] = {204, 36, 48},

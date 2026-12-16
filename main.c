@@ -44,37 +44,74 @@ enum { RECORD_PERSISTENT_ID = 0x110 };
 /* iTunesDB media kinds that are video: video, music video, TV show. */
 enum { VIDEO_KINDS = 0x02 | 0x20 | 0x40 };
 
-static const char *const clock_labels[] = {"12-Hour", "24-Hour"};
-
-/* One line per value, shown in the pane beside the row and on its choice
- * screen. Clock Color's Match Theme says what the theme check found. */
-static const char *const clock_captions[] = {"9:41 PM", "21:41"};
-static const char *const style_captions[] = {"Bold Digits", "Light Digits", "Dot Matrix",
-                                             "Hands and Ticks"};
-static const char *const background_captions[] = {"Your Theme's Background",
-                                                  "Washed With the Clock Color",
-                                                  "Clock Color Fading Down", "Always Black"};
+/* The choices' names, then one line per value, shown in the pane beside the
+ * row and on its choice screen. Clock Color's Match Theme says what the theme
+ * check found. */
+static const rv_text_id clock_labels[] = {RV_TEXT(clock, twelve_hour),
+                                          RV_TEXT(clock, twenty_four_hour)};
+static const rv_text_id style_labels[STYLE_COUNT] = {
+    [STYLE_SEGMENT] = RV_TEXT(style, segment),
+    [STYLE_THIN] = RV_TEXT(style, thin),
+    [STYLE_DOTS] = RV_TEXT(style, dots),
+    [STYLE_ANALOG] = RV_TEXT(style, analog),
+};
+static const rv_text_id color_labels[COLOR_COUNT] = {
+    [COLOR_THEME] = RV_TEXT(color, theme),
+    [COLOR_NEUTRAL] = RV_TEXT(color, neutral),
+    [COLOR_BLUE] = RV_TEXT(color, blue),
+    [COLOR_RED] = RV_TEXT(color, red),
+    [COLOR_ORANGE] = RV_TEXT(color, orange),
+    [COLOR_YELLOW] = RV_TEXT(color, yellow),
+    [COLOR_GREEN] = RV_TEXT(color, green),
+    [COLOR_TEAL] = RV_TEXT(color, teal),
+    [COLOR_INDIGO] = RV_TEXT(color, indigo),
+    [COLOR_PURPLE] = RV_TEXT(color, purple),
+    [COLOR_PINK] = RV_TEXT(color, pink),
+    [COLOR_CUSTOM] = RV_TEXT_STOCK(custom),
+};
+static const rv_text_id background_labels[BACKGROUND_COUNT] = {
+    [BACKGROUND_PLAIN] = RV_TEXT(background, plain),
+    [BACKGROUND_TINT] = RV_TEXT(background, tint),
+    [BACKGROUND_GRADIENT] = RV_TEXT(background, gradient),
+    [BACKGROUND_BLACK] = RV_TEXT(background, black),
+};
+static const rv_text_id clock_captions[] = {RV_TEXT(clock, twelve_hour_sample),
+                                            RV_TEXT(clock, twenty_four_hour_sample)};
+static const rv_text_id style_captions[STYLE_COUNT] = {
+    [STYLE_SEGMENT] = RV_TEXT(style, segment_caption),
+    [STYLE_THIN] = RV_TEXT(style, thin_caption),
+    [STYLE_DOTS] = RV_TEXT(style, dots_caption),
+    [STYLE_ANALOG] = RV_TEXT(style, analog_caption),
+};
+static const rv_text_id background_captions[BACKGROUND_COUNT] = {
+    [BACKGROUND_PLAIN] = RV_TEXT(background, plain_caption),
+    [BACKGROUND_TINT] = RV_TEXT(background, tint_caption),
+    [BACKGROUND_GRADIENT] = RV_TEXT(background, gradient_caption),
+    [BACKGROUND_BLACK] = RV_TEXT(background, black_caption),
+};
 static const char *ink_caption(const struct rv_context *ctx, uint32_t value);
 
 static const struct rv_setting settings[] = {
-    RV_SETTING_CHOICE(KEY_CLOCK, "Time Format", 0, clock_labels, .captions = clock_captions),
-    RV_SETTING_BOOL(KEY_NOW_PLAYING, "Show Song", 1),
-    RV_SETTING_CHOICE(KEY_STYLE, "Style", STYLE_SEGMENT, style_labels, .captions = style_captions),
-    RV_SETTING_INT(KEY_COLOR, "Old Color", 0, 0, COLOR_COUNT - 2), /* moved to KEY_INK */
-    RV_SETTING_CHOICE(KEY_INK, "Clock Color", COLOR_THEME, color_labels,
+    RV_SETTING_CHOICE(KEY_CLOCK, RV_TEXT(clock, time_format), 0, clock_labels,
+                      .captions = clock_captions),
+    RV_SETTING_BOOL(KEY_NOW_PLAYING, RV_TEXT(song, show), 1),
+    RV_SETTING_CHOICE(KEY_STYLE, RV_TEXT(style, label), STYLE_SEGMENT, style_labels,
+                      .captions = style_captions),
+    RV_SETTING_INT(KEY_COLOR, 0, 0, 0, COLOR_COUNT - 2), /* moved to KEY_INK */
+    RV_SETTING_CHOICE(KEY_INK, RV_TEXT(color, clock), COLOR_THEME, color_labels,
                       .caption_text = ink_caption),
-    RV_SETTING_INT(KEY_HUE, "Hue", DEFAULT_HUE, 0, 359),
-    RV_SETTING_INT(KEY_SATURATION, "Saturation", DEFAULT_SATURATION, 0, 100),
-    RV_SETTING_INT(KEY_BRIGHTNESS, "Brightness", DEFAULT_BRIGHTNESS, 0, 100),
-    RV_SETTING_CHOICE(KEY_BACKGROUND, "Background", BACKGROUND_PLAIN, background_labels,
+    RV_SETTING_INT(KEY_HUE, RV_TEXT(editor, hue), DEFAULT_HUE, 0, 359),
+    RV_SETTING_INT(KEY_SATURATION, RV_TEXT(editor, saturation), DEFAULT_SATURATION, 0, 100),
+    RV_SETTING_INT(KEY_BRIGHTNESS, RV_TEXT(editor, brightness), DEFAULT_BRIGHTNESS, 0, 100),
+    RV_SETTING_CHOICE(KEY_BACKGROUND, RV_TEXT(background, label), BACKGROUND_PLAIN, background_labels,
                       .captions = background_captions),
-    RV_SETTING_BOOL(KEY_DATE, "Date", 1),
-    RV_SETTING_BOOL(KEY_SECONDS, "Seconds", 0),
-    RV_SETTING_BOOL(KEY_PROGRESS, "Progress Bar", 1),
-    RV_SETTING_BOOL(KEY_ARTWORK, "Artwork", 0),
-    RV_SETTING_BOOL(KEY_ENABLED, "Lock Screen", 1),
-    RV_SETTING_BOOL(KEY_UNLOCK_LIGHT, "Light on Unlock", 1),
-    RV_SETTING_BOOL(KEY_STAY, "Stay While Playing", 1),
+    RV_SETTING_BOOL(KEY_DATE, RV_TEXT(clock, date), 1),
+    RV_SETTING_BOOL(KEY_SECONDS, RV_TEXT(clock, seconds), 0),
+    RV_SETTING_BOOL(KEY_PROGRESS, RV_TEXT(song, progress), 1),
+    RV_SETTING_BOOL(KEY_ARTWORK, RV_TEXT(song, artwork), 0),
+    RV_SETTING_BOOL(KEY_ENABLED, RV_TEXT_MANIFEST_NAME, 1),
+    RV_SETTING_BOOL(KEY_UNLOCK_LIGHT, RV_TEXT(unlock, light), 1),
+    RV_SETTING_BOOL(KEY_STAY, RV_TEXT(unlock, stay), 1),
 };
 
 /* UI task only. */
@@ -205,6 +242,31 @@ static int read_track(int force)
 static int video_playing(void)
 {
     return (read_track(0) >> 1) & 1;
+}
+
+/* A game or homebrew app is running or opening. Both run in the iPod's game
+ * runtime, and nothing may be pushed over them: the game screen's deactivate
+ * method (0x0811a940, reached through the one at 0x08397de4) stops and aborts
+ * the game, and GamesService_ResetAfterGame then sets the selected game to -1.
+ * When the game screen comes back on top it launches the selected game again,
+ * and Apple reads entry -1 of the games list without a check: a garbage
+ * pointer, and a DATA ABORT on unlock. The flag covers a game from its start
+ * until its teardown; the top screen covers the moments on either side. */
+enum { GAME_SCREEN_VTABLE = 0x0899cc68 };
+
+static int game_running(void)
+{
+    void *power = PowerController_Get();
+    if (power && RV_FIELD(power, PowerController_game_running, uint8_t))
+        return 1;
+    void *top = navigator_top();
+    return top && RV_FIELD(top, 0, uint32_t) == GAME_SCREEN_VTABLE;
+}
+
+/* What the lock screen never covers. */
+static int must_not_cover(void)
+{
+    return game_running() || video_playing();
 }
 
 /* The cover for the song that plays, when Artwork is on: the player's own
@@ -376,7 +438,7 @@ static int yield_if_covered(void)
     lock.np_seen = id == NOW_PLAYING_SCREEN;
     if (settled && lock.want && lock.locked_screen && !lock.stale &&
         lock.reopens < MAX_REOPENS && !lock.asleep && !near_wake() &&
-        HoldSwitch_GetLogicalState() && !video_playing()) {
+        HoldSwitch_GetLogicalState() && !must_not_cover()) {
         void *covered = lock.controller;
         lock.reopens++;
         if (rv_ui_push(self, "lock", (void *)1) == RV_OK)
@@ -521,7 +583,7 @@ static void draw(const struct rv_context *ctx, int width,
         .artist = lock.artist,
         .position = lock.position,
         .duration = lock.duration,
-        .hint = ctx->arg ? "Switch Hold off to unlock" : "Preview: press Menu to close",
+        .hint = rv_text(self, ctx->arg ? RV_TEXT(locked, hint) : RV_TEXT(locked, preview_hint)),
         .style = setting(KEY_STYLE),
         .color = setting(KEY_INK),
         .background = setting(KEY_BACKGROUND),
@@ -635,8 +697,8 @@ static void apply(void *arg)
     if (lock.want) {
         lock.reopens = 0;
         lock.stay = 0; /* locked again: it is the lock screen once more */
-        /* Not over a lock screen already open, nor over a video. */
-        if (!lock.shown && !video_playing())
+        /* Not over a lock screen already open, a game, an app or a video. */
+        if (!lock.shown && !must_not_cover())
             rv_ui_push(self, "lock", (void *)1);
     } else {
         if ((lock.shown && lock.locked_screen) || lock.stale)
@@ -652,13 +714,14 @@ static void apply(void *arg)
  * answer by lighting the screen and restarting the backlight timer. Posting
  * 22 after the unlock does the same as touching a button, for power only: no
  * key reaches any screen, and the light goes off again on its usual timer.
- * Skipped when a game holds the wheel (the flag Apple's unlock checks) and
- * around sleep, where waking already lights the screen. */
+ * Skipped in games and homebrew apps, which manage the light themselves, while
+ * anything holds the wheel (the flag Apple's unlock checks), and around sleep,
+ * where waking already lights the screen. */
 enum { POWER_EVENT_INPUT = 22 };
 
 static void light_on_unlock(void)
 {
-    if (!setting(KEY_UNLOCK_LIGHT) || lock.asleep || near_wake())
+    if (!setting(KEY_UNLOCK_LIGHT) || lock.asleep || near_wake() || game_running())
         return;
     void *power = PowerController_Get();
     if (!power || RV_FIELD(power, PowerController_claims_wheel_events, uint8_t))
@@ -752,16 +815,16 @@ static const char *ink_caption(const struct rv_context *ctx, uint32_t value)
 {
     (void)ctx;
     if (value == COLOR_CUSTOM)
-        return "Mixed by You";
+        return rv_text(self, RV_TEXT(color, mixed));
     if (value != COLOR_THEME)
         return NULL;
     switch (lock.theme_seen) {
     case 2:
-        return "Following Your Theme";
+        return rv_text(self, RV_TEXT(color, following));
     case 1:
-        return "No Theme: Like Neutral";
+        return rv_text(self, RV_TEXT(color, no_theme));
     default:
-        return "Open Preview to Check";
+        return rv_text(self, RV_TEXT(color, unchecked));
     }
 }
 
@@ -774,8 +837,8 @@ static const char *clock_summary(const struct rv_context *ctx)
 {
     (void)ctx;
     int style = rv_clamp(setting(KEY_STYLE), 0, STYLE_COUNT - 1);
-    rv_format(summary, sizeof summary, "%s, %s", style_labels[style],
-              clock_labels[setting(KEY_CLOCK) == 1]);
+    rv_format(summary, sizeof summary, "%s, %s", rv_text(self, style_labels[style]),
+              rv_text(self, clock_labels[setting(KEY_CLOCK) == 1]));
     return summary;
 }
 
@@ -784,28 +847,30 @@ static const char *colors_summary(const struct rv_context *ctx)
     (void)ctx;
     int ink = rv_clamp(setting(KEY_INK), 0, COLOR_COUNT - 1);
     int back = rv_clamp(setting(KEY_BACKGROUND), 0, BACKGROUND_COUNT - 1);
-    rv_format(summary, sizeof summary, "%s, %s", color_labels[ink], background_labels[back]);
+    rv_format(summary, sizeof summary, "%s, %s", rv_text(self, color_labels[ink]),
+              rv_text(self, background_labels[back]));
     return summary;
 }
 
 static const char *song_summary(const struct rv_context *ctx)
 {
     (void)ctx;
-    if (!setting(KEY_NOW_PLAYING))
-        return "Song Hidden";
-    rv_format(summary, sizeof summary, "Song%s%s", setting(KEY_ARTWORK) ? ", Cover" : "",
-              setting(KEY_PROGRESS) ? ", Bar" : "");
-    return summary;
+    int cover = setting(KEY_ARTWORK), bar = setting(KEY_PROGRESS);
+    return rv_text(self, !setting(KEY_NOW_PLAYING) ? RV_TEXT(song, hidden)
+                         : cover && bar            ? RV_TEXT(song, cover_bar)
+                         : cover                   ? RV_TEXT(song, cover)
+                         : bar                     ? RV_TEXT(song, bar)
+                                                   : RV_TEXT(song, only));
 }
 
 static const char *unlock_summary(const struct rv_context *ctx)
 {
     (void)ctx;
     int light = setting(KEY_UNLOCK_LIGHT), stay = setting(KEY_STAY);
-    return light && stay ? "Lights Up and Stays"
-           : light       ? "Lights Up"
-           : stay        ? "Stays While Playing"
-                         : "Closes at Once";
+    return rv_text(self, light && stay ? RV_TEXT(unlock, lights_and_stays)
+                         : light       ? RV_TEXT(unlock, lights)
+                         : stay        ? RV_TEXT(unlock, stays)
+                                       : RV_TEXT(unlock, closes));
 }
 
 #define ICON RV_BITMAP("settings-lock-screen")
@@ -813,16 +878,16 @@ static const char *unlock_summary(const struct rv_context *ctx)
 /* The switch and a preview, then one short page per part of the screen,
  * then what happens on unlock. */
 static const struct rv_row rows[] = {
-    RV_ROW_SETTING("Lock Screen", KEY_ENABLED),
-    RV_ROW_PUSH("Preview", "lock"),
-    RV_ROW_PUSH("Clock", "clock"),
-    RV_ROW_PUSH("Colors", "colors"),
-    RV_ROW_PUSH("Now Playing", "song"),
-    RV_ROW_PUSH("Unlocking", "unlocking"),
+    RV_ROW_SETTING(RV_TEXT_MANIFEST_NAME, KEY_ENABLED),
+    RV_ROW_PUSH(RV_TEXT(preview), "lock"),
+    RV_ROW_PUSH(RV_TEXT(clock, label), "clock"),
+    RV_ROW_PUSH(RV_TEXT(color, label), "colors"),
+    RV_ROW_PUSH(RV_TEXT(now_playing), "song"),
+    RV_ROW_PUSH(RV_TEXT(unlock, label), "unlocking"),
 };
 static const struct rv_pane panes[] = {
     {.caption_setting = KEY_ENABLED, .bitmap = ICON},
-    {.caption = "See It Without Locking", .bitmap = ICON},
+    {.caption = RV_TEXT(see_it), .bitmap = ICON},
     {.caption_text = clock_summary, .bitmap = ICON},
     {.caption_text = colors_summary, .bitmap = ICON},
     {.caption_text = song_summary, .bitmap = ICON},
@@ -830,27 +895,27 @@ static const struct rv_pane panes[] = {
 };
 
 static const struct rv_row clock_rows[] = {
-    RV_ROW_SETTING("Style", KEY_STYLE),
-    RV_ROW_SETTING("Time Format", KEY_CLOCK),
-    RV_ROW_SETTING("Seconds", KEY_SECONDS),
-    RV_ROW_SETTING("Date", KEY_DATE),
+    RV_ROW_SETTING(RV_TEXT(style, label), KEY_STYLE),
+    RV_ROW_SETTING(RV_TEXT(clock, time_format), KEY_CLOCK),
+    RV_ROW_SETTING(RV_TEXT(clock, seconds), KEY_SECONDS),
+    RV_ROW_SETTING(RV_TEXT(clock, date), KEY_DATE),
 };
 static const struct rv_pane clock_panes[] = {
     {.caption_setting = KEY_STYLE, .bitmap = ICON},
     {.caption_setting = KEY_CLOCK, .bitmap = ICON},
-    {.caption = "Small Seconds or a Hand", .bitmap = ICON},
-    {.caption = "Weekday, Day and Month", .bitmap = ICON},
+    {.caption = RV_TEXT(clock, seconds_caption), .bitmap = ICON},
+    {.caption = RV_TEXT(clock, date_caption), .bitmap = ICON},
 };
 
 enum { COLOR_ROW_INK, COLOR_ROW_MIX, COLOR_ROW_BACKGROUND };
 static const struct rv_row color_rows[] = {
-    [COLOR_ROW_INK] = RV_ROW_SETTING("Clock Color", KEY_INK),
-    [COLOR_ROW_MIX] = RV_ROW_PUSH("Mix Custom Color", "custom"),
-    [COLOR_ROW_BACKGROUND] = RV_ROW_SETTING("Background", KEY_BACKGROUND),
+    [COLOR_ROW_INK] = RV_ROW_SETTING(RV_TEXT(color, clock), KEY_INK),
+    [COLOR_ROW_MIX] = RV_ROW_PUSH(RV_TEXT(color, mix), "custom"),
+    [COLOR_ROW_BACKGROUND] = RV_ROW_SETTING(RV_TEXT(background, label), KEY_BACKGROUND),
 };
 static const struct rv_pane color_panes[] = {
     [COLOR_ROW_INK] = {.caption_setting = KEY_INK, .bitmap = ICON},
-    [COLOR_ROW_MIX] = {.caption = "Hue, Saturation, Brightness", .bitmap = ICON},
+    [COLOR_ROW_MIX] = {.caption = RV_TEXT(color, mix_caption), .bitmap = ICON},
     [COLOR_ROW_BACKGROUND] = {.caption_setting = KEY_BACKGROUND, .bitmap = ICON},
 };
 
@@ -863,14 +928,14 @@ static int color_row_shown(const struct rv_context *ctx, uint32_t row)
 
 enum { SONG_ROW_SHOW, SONG_ROW_ARTWORK, SONG_ROW_PROGRESS };
 static const struct rv_row song_rows[] = {
-    [SONG_ROW_SHOW] = RV_ROW_SETTING("Show Song", KEY_NOW_PLAYING),
-    [SONG_ROW_ARTWORK] = RV_ROW_SETTING("Artwork", KEY_ARTWORK),
-    [SONG_ROW_PROGRESS] = RV_ROW_SETTING("Progress Bar", KEY_PROGRESS),
+    [SONG_ROW_SHOW] = RV_ROW_SETTING(RV_TEXT(song, show), KEY_NOW_PLAYING),
+    [SONG_ROW_ARTWORK] = RV_ROW_SETTING(RV_TEXT(song, artwork), KEY_ARTWORK),
+    [SONG_ROW_PROGRESS] = RV_ROW_SETTING(RV_TEXT(song, progress), KEY_PROGRESS),
 };
 static const struct rv_pane song_panes[] = {
-    [SONG_ROW_SHOW] = {.caption = "Title and Artist", .bitmap = ICON},
-    [SONG_ROW_ARTWORK] = {.caption = "The Album Cover", .bitmap = ICON},
-    [SONG_ROW_PROGRESS] = {.caption = "Time Played and Left", .bitmap = ICON},
+    [SONG_ROW_SHOW] = {.caption = RV_TEXT(song, show_caption), .bitmap = ICON},
+    [SONG_ROW_ARTWORK] = {.caption = RV_TEXT(song, artwork_caption), .bitmap = ICON},
+    [SONG_ROW_PROGRESS] = {.caption = RV_TEXT(song, progress_caption), .bitmap = ICON},
 };
 
 /* Artwork and Progress Bar show while Show Song is on. */
@@ -881,23 +946,23 @@ static int song_row_shown(const struct rv_context *ctx, uint32_t row)
 }
 
 static const struct rv_row unlocking_rows[] = {
-    RV_ROW_SETTING("Light on Unlock", KEY_UNLOCK_LIGHT),
-    RV_ROW_SETTING("Stay While Playing", KEY_STAY),
+    RV_ROW_SETTING(RV_TEXT(unlock, light), KEY_UNLOCK_LIGHT),
+    RV_ROW_SETTING(RV_TEXT(unlock, stay), KEY_STAY),
 };
 static const struct rv_pane unlocking_panes[] = {
-    {.caption = "Turns the Screen Light On", .bitmap = ICON},
-    {.caption = "Until the Wheel Turns", .bitmap = ICON},
+    {.caption = RV_TEXT(unlock, light_caption), .bitmap = ICON},
+    {.caption = RV_TEXT(unlock, stay_caption), .bitmap = ICON},
 };
 
 static const struct rv_screen screens[] = {
-    RV_SCREEN_LIST_PANES("settings", "Lock Screen", rows, panes),
-    RV_SCREEN_LIST_PANES("clock", "Clock", clock_rows, clock_panes),
-    RV_SCREEN_LIST_PANES("colors", "Colors", color_rows, color_panes,
+    RV_SCREEN_LIST_PANES("settings", RV_TEXT_MANIFEST_NAME, rows, panes),
+    RV_SCREEN_LIST_PANES("clock", RV_TEXT(clock, label), clock_rows, clock_panes),
+    RV_SCREEN_LIST_PANES("colors", RV_TEXT(color, label), color_rows, color_panes,
                          .list.available = color_row_shown),
-    RV_SCREEN_LIST_PANES("song", "Now Playing", song_rows, song_panes,
+    RV_SCREEN_LIST_PANES("song", RV_TEXT(now_playing), song_rows, song_panes,
                          .list.available = song_row_shown),
-    RV_SCREEN_LIST_PANES("unlocking", "Unlocking", unlocking_rows, unlocking_panes),
-    RV_SCREEN_CANVAS("lock", "Locked", draw, input, .opened = opened,
+    RV_SCREEN_LIST_PANES("unlocking", RV_TEXT(unlock, label), unlocking_rows, unlocking_panes),
+    RV_SCREEN_CANVAS("lock", RV_TEXT(locked, label), draw, input, .opened = opened,
                      .closed = closed),
 };
 
@@ -906,7 +971,7 @@ static const struct rv_screen screens[] = {
  * to Settings, after Date & Time. */
 static const struct rv_menu_entry entries[] = {
     RV_MENU_ENTRY(RV_MENU_SETTINGS, RV_SETTINGS_DATE_TIME,
-                  RV_ROW_PUSH("Lock Screen", "settings"),
+                  RV_ROW_PUSH(RV_TEXT_MANIFEST_NAME, "settings"),
                   .pane = RV_PANE(.bitmap = ICON, .caption_setting = KEY_ENABLED),
                   .host = "appearance", .host_screen = "appearance"),
 };
