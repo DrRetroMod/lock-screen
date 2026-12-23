@@ -38,11 +38,8 @@
 
 static rv_extension_handle self;
 
-/* Song record field: iTunes persistent ID (64-bit), from Playback Log. */
-enum { RECORD_PERSISTENT_ID = 0x110 };
-
 /* iTunesDB media kinds that are video: video, music video, TV show. */
-enum { VIDEO_KINDS = 0x02 | 0x20 | 0x40 };
+enum { VIDEO_KINDS = MediaKind_Movie | MediaKind_MusicVideo | MediaKind_TVShow };
 
 /* The choices' names, then one line per value, shown in the pane beside the
  * row and on its choice screen. Clock Color's Match Theme says what the theme
@@ -227,7 +224,7 @@ static int read_track(int force)
             uint8_t *r = record;
             /* The song record's persistent ID, as Playback Log reads it. */
             for (int i = 7; i >= 0; i--)
-                lock.id = lock.id << 8 | r[RECORD_PERSISTENT_ID + i];
+                lock.id = lock.id << 8 | r[MediaRecord_dbid + i];
             lock.video = (RV_FIELD(r, MediaRecord_media_kind, uint32_t) & VIDEO_KINDS) != 0;
         }
     }
@@ -246,21 +243,19 @@ static int video_playing(void)
 
 /* A game or homebrew app is running or opening. Both run in the iPod's game
  * runtime, and nothing may be pushed over them: the game screen's deactivate
- * method (0x0811a940, reached through the one at 0x08397de4) stops and aborts
+ * method (GameScreen_Deactivate, through GameScreen_StopGame) stops and aborts
  * the game, and GamesService_ResetAfterGame then sets the selected game to -1.
  * When the game screen comes back on top it launches the selected game again,
  * and Apple reads entry -1 of the games list without a check: a garbage
  * pointer, and a DATA ABORT on unlock. The flag covers a game from its start
  * until its teardown; the top screen covers the moments on either side. */
-enum { GAME_SCREEN_VTABLE = 0x0899cc68 };
-
 static int game_running(void)
 {
     void *power = PowerController_Get();
     if (power && RV_FIELD(power, PowerController_game_running, uint8_t))
         return 1;
     void *top = navigator_top();
-    return top && RV_FIELD(top, 0, uint32_t) == GAME_SCREEN_VTABLE;
+    return top && RV_FIELD(top, 0, uint32_t) == ADDR_GameScreenController_vtable;
 }
 
 /* What the lock screen never covers. */
@@ -415,7 +410,7 @@ static uint32_t on_sleep(uint32_t mode, const void *next)
  * Covering is noticed on the wakes the timer makes anyway (no extra wakes):
  * each asks the Navigator whether the lock screen is still on top. Returns 1
  * when it isn't. */
-enum { NOW_PLAYING_SCREEN = 0x0dad096c, MAX_REOPENS = 2 };
+enum { MAX_REOPENS = 2 };
 
 static int near_wake(void);
 static int video_playing(void);
@@ -434,8 +429,8 @@ static int yield_if_covered(void)
      * video. The covered one stays under Now Playing and closes itself when
      * it is on top again (draw); nothing ever closes a screen below another. */
     /* Seen on top twice in a row: the iPod has finished bringing it in. */
-    int settled = id == NOW_PLAYING_SCREEN && lock.np_seen;
-    lock.np_seen = id == NOW_PLAYING_SCREEN;
+    int settled = id == RES_NowPlaying_Screen && lock.np_seen;
+    lock.np_seen = id == RES_NowPlaying_Screen;
     if (settled && lock.want && lock.locked_screen && !lock.stale &&
         lock.reopens < MAX_REOPENS && !lock.asleep && !near_wake() &&
         HoldSwitch_GetLogicalState() && !must_not_cover()) {
@@ -500,12 +495,12 @@ static void close_all(void)
 
 /* Playing, from the player's state byte: MediaPlayer_PlayIndex and resume
  * store 1, pause 2, MediaPlayer_Stop 0 (MediaPlayer_IsStopped tests 0). */
-enum { MediaPlayer_state = 0x93d, PLAYER_PLAYING = 1 };
+enum { PLAYER_PLAYING = 1 };
 
 static int player_playing(void)
 {
     void *player = MediaPlayer_GetInstance();
-    return player && RV_FIELD(player, MediaPlayer_state, uint8_t) == PLAYER_PLAYING;
+    return player && RV_FIELD(player, MediaPlayer_play_state, uint8_t) == PLAYER_PLAYING;
 }
 
 /* Unlocking: while music plays and Stay While Playing is on, the lock screen
