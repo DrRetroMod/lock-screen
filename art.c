@@ -2,11 +2,12 @@
 
 /* The cover square, from the cover the player already holds in RAM for Now
  * Playing. The lock screen calls the player's own artwork method, as Now
- * Playing does (0x081ee0b0): MediaPlayer vtable slot 0x148, 0x0816fe20, which
- * takes the player mutex, checks the play queue and calls
- * PlaybackArtwork_GetImage on the player's artwork session (player +0x88)
- * with format -1, the session's own (15, 128 x 128 RGB565, as
- * MediaPlayer_RebuildArtwork sets it). The pixels stay the player's; the
+ * Playing does (NowPlayingModel_GetProperty): MediaPlayer_GetCurrentArtwork in
+ * the MediaPlayer_current_artwork_method slot, which takes the player mutex,
+ * checks the play queue and calls ArtworkSession_GetImage on the player's
+ * MediaPlayer_artwork_session with format -1, the session's own
+ * (ArtworkFormat_Cover128, 128 x 128 RGB565, as MediaPlayer_RebuildArtwork
+ * sets it). The pixels stay the player's; the
  * lock screen box-scales them into its own 32 x 32 square at once and keeps
  * nothing else.
  *
@@ -23,15 +24,17 @@
 #include "rv_libc.h"
 #include "thumb.h"
 
-/* What the player's call fills (0x08222098 writes word 0, then copies 32
- * bytes to +8; Now Playing hands it to 0x08261c34, which builds a Bitmap from
- * it): pixels, then height and width, row bytes, the origin and, as the
- * halfword at +36, the pixel format. */
+/* What the player's call fills: an ArtworkSessionImage, which Now Playing
+ * hands to Bitmap_SetFromArtworkSessionImage. */
 enum {
-    PC_PIXELS = 0, PC_WIDTH = 2, PC_HEIGHT = 3, PC_ROW = 4, PC_FORMAT = 9, PC_WORDS = 10,
-    PLAYER_GET_ART_SLOT = 0x148 / 4,
-    PLAYER_GET_ART = 0x0816fe20, /* the MediaPlayer method in that slot */
-    PLAYER_FORMAT = -1,          /* the session's own, as Now Playing asks */
+    PC_PIXELS = ArtworkSessionImage_pixels / 4,
+    PC_WIDTH = ArtworkSessionImage_width / 4,
+    PC_HEIGHT = ArtworkSessionImage_height / 4,
+    PC_ROW = ArtworkSessionImage_row_bytes / 4,
+    PC_FORMAT = ArtworkSessionImage_format / 4,
+    PC_WORDS = ArtworkSessionImage_bytes / 4,
+    PLAYER_GET_ART_SLOT = MediaPlayer_current_artwork_method / 4,
+    PLAYER_FORMAT = -1, /* the session's own, as Now Playing asks */
 };
 
 /* Asks while the player has no cover yet (just after a song change): every
@@ -75,7 +78,7 @@ static int ask(void)
     }
     void **vtable = *(void ***)player;
     /* Only the method this was worked out from. */
-    if ((uint32_t)vtable[PLAYER_GET_ART_SLOT] != PLAYER_GET_ART) {
+    if ((uint32_t)vtable[PLAYER_GET_ART_SLOT] != ADDR_MediaPlayer_GetCurrentArtwork) {
         return 0;
     }
     uint32_t d[PC_WORDS];
